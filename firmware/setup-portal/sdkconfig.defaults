@@ -1,0 +1,138 @@
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+# CONFIG_LOG_DEFAULT_LEVEL_WARN is not set
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
+CONFIG_ESP32C6_BROWNOUT_DET_LVL_SEL_7=y
+CONFIG_ESP_WIFI_ENHANCED_LIGHT_SLEEP=n
+CONFIG_ESP_WIFI_NVS_ENABLED=n
+# Hardware crypto accelerators: SHA and MPI (RSA) are BOTH disabled.
+# Root cause: their driver object files (esp_sha256.c, esp_bignum.c) contain
+# static const arrays (sha256_padding, sha1_padding, curve params) that the
+# linker places in IROM (instruction-side flash, 0x42000000+) rather than DROM
+# (data-side flash, 0x3C000000+). On ESP32-C6, IROM is execute-only; the
+# hardware DMA paths use memcpy() from these arrays, triggering:
+#   Load access fault: memcpy(IRAM <- IROM) → Guru Meditation Error
+# Software paths use CPU load instructions which go through the DROM alias
+# and work correctly.
+#
+# Hardware AES is retained — its key/IV material is always in RAM, not in
+# IROM const arrays, so DMA works correctly.
+#
+# Performance impact: TLS handshake ~50-100ms slower (negligible vs download).
+# WPA3-SAE auth ~50ms slower (negligible vs connect timeout).
+CONFIG_MBEDTLS_HARDWARE_SHA=n
+CONFIG_MBEDTLS_HARDWARE_AES=y
+CONFIG_MBEDTLS_HARDWARE_MPI=n
+CONFIG_LWIP_IPV6=n
+CONFIG_LWIP_DHCPS_ADD_DNS=y
+CONFIG_BT_ENABLED=n
+
+# --- 802.15.4 radio and Wi-Fi coexistence (BUG-326) ---
+# The setup portal is Wi-Fi only. It runs a softAP and a station; it never
+# touches 802.15.4 and BT is already off above. Both were being compiled in
+# purely because ESP-IDF enables them by default on the ESP32-C6, which pulled
+# in the coexistence arbiter to schedule radios that are not in use.
+#
+# This is the tightest binary in the repo (AGENTS.md §5 -- the portal is the
+# recovery floor, so its headroom is not something to spend), and this is
+# roughly 7.5 KB of it.
+#
+# ESP_COEX_SW_COEXIST_ENABLE depends on (WIFI && BT) || (WIFI && IEEE802154) ||
+# (IEEE802154 && BT), so turning 802.15.4 off already deselects it; it is
+# stated explicitly here so the intent survives a future default change.
+#
+# NOTE, because it is easy to assume otherwise: this does NOT change
+# sta_disconnected_pm. ESP_COEX_SW_COEXIST_ENABLE *selects*
+# ESP_WIFI_STA_DISCONNECTED_PM_ENABLE (esp_coex/Kconfig:15), but that symbol
+# also carries its own `default y` (esp_wifi/Kconfig:414), so removing the
+# select leaves the default in place and the regime still armed. Verified on
+# hardware: a build with coex disabled behaves identically to stock on that
+# axis. Disabling it requires the runtime field at esp_wifi_init().
+CONFIG_IEEE802154_ENABLED=n
+CONFIG_ESP_COEX_SW_COEXIST_ENABLE=n
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=4096
+CONFIG_HTTPD_MAX_URI_LEN=1024
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+
+# --- Firmware download support (HTTPS + TLS) ---
+CONFIG_ESP_TLS_USING_MBEDTLS=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+# Trusted roots: our own bundle, not ESP-IDF's (BUG-429). ESP-IDF's "common"
+# selection includes Sectigo's AAA Certificate Services, which cross-signs the
+# compromised eMudhra intermediates, and OTA images carry no signature of
+# their own, so a forged ota.alurix.io certificate meant arbitrary firmware.
+# alurix_ca_bundle.pem is that selection minus AAA, generated and explained by
+# firmware/scripts/ca_bundle.py; CI checks every build embedded exactly it.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y
+CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE_PATH="../shared/certs/alurix_ca_bundle.pem"
+CONFIG_ESP_HTTP_CLIENT_ENABLE_HTTPS=y
+# Reduce mbedtls memory footprint — asymmetric buffers: full 16KB in, 2KB out.
+# Cloudflare R2 sends standard 16KB TLS records; smaller input buffers cause
+# record_overflow alerts and PEER_CLOSE_NOTIFY errors during firmware downloads.
+CONFIG_MBEDTLS_ASYMMETRIC_CONTENT_LEN=y
+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=16384
+CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=2048
+
+# --- Main task stack ---
+# app_main registers many URI handlers with large locals (wifi_config_t,
+# cJSON, httpd_uri_t arrays). Default 3584 is too tight.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# --- Phase 1: Size optimizations (BUG-10) ---
+CONFIG_ESP_ERR_TO_NAME_LOOKUP=n
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+# CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA is intentionally left at its default (y).
+# WPA3-SAE (Personal) support is required for networks that use WPA3-only security
+# (e.g. eero routers with WPA3-Personal configured). The memset in wifi_connect_handler
+# and async_validation_task zeroes sae_pwe_h2e so the driver auto-selects the SAE
+# PWE derivation method (H2E or hunting-and-pecking) based on AP capabilities.
+CONFIG_MBEDTLS_ECP_DP_SECP192R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP384R1_ENABLED=y
+CONFIG_MBEDTLS_ECP_DP_SECP521R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP192K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP224K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP256K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP256R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP384R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP512R1_ENABLED=n
+CONFIG_MBEDTLS_SSL_RENEGOTIATION=n
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_MAX_CERTS=200
+
+# Smart Lamp Kit Configuration
+CONFIG_SMARTLAMP_THERMAL_OFFSET="-1.38"
+# 802.11n aggregation (AMPDU) stays at the ESP-IDF default: enabled (BUG-325).
+# It was switched off here on 2026-08-03 (c78b0e7e) to stop Mango-bridge lockups
+# on bench 1 -- a bench-rig workaround that then shipped in the recovery firmware
+# customers depend on. If a bench needs it off again, use a bench-only overlay,
+# never this file: check_shipped_config.py fails CI if the shipped portal config
+# disables AMPDU.
+
+# No modem sleep while the idle station interface is disconnected (BUG-324).
+# The portal runs APSTA and its STA stays disconnected for the whole setup flow,
+# so the ESP-IDF default (y) lets the radio doze exactly while a phone joins the
+# AP: iPhones then fail to join, lose DHCP, or never get the captive-portal page
+# (2026-09-14 A/B: 8/8 joins with this off, 0/5 with it on). Coexistence used to
+# `select` it back on (esp_coex/Kconfig:15), silently overriding =n; BUG-326
+# compiled coexistence out, so =n now sticks. check_shipped_config.py fails CI
+# if the shipped portal config enables it again.
+CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=n
+
+# --- OTA rollback (BUG-140, ota-architecture §5 / D9.1) ---
+# The portal's built bootloader is the managed bootloader that
+# deploy_test.py bootstrap / factory-reset install on every bench board, and
+# §5 requires rollback support in it. This also makes esp_ota_set_boot_-
+# partition() (the portal's post-download slot switch) write the new image
+# as ESP_OTA_IMG_NEW, so the runtime boots PENDING_VERIFY and must validate.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# BUG-193: the setup portal keeps the RAM-only event log.
+#
+# BUG-10 removed the littlefs/VFS dependency from this firmware to fit the
+# factory partition, and that constraint has not gone away — the portal is the
+# recovery floor (AGENTS.md §5), so its headroom is not something to spend.
+# GET /api/log and the serial DUMP_LOG both still work; they cover the current
+# session only, and say so in their own output.
+CONFIG_SMARTLAMP_EVENT_LOG_PERSISTENT=n

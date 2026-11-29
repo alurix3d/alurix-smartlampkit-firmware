@@ -1,0 +1,17 @@
+# Smart Lamp Kit — Zigbee PlatformIO Build Partition CSV
+#
+# This CSV is used ONLY for PlatformIO compilation (board_build.partitions).
+# It defines ota_1 as the ONLY app partition so PlatformIO's checkprogsize
+# correctly uses 1.25 MB as the size limit.
+#
+# NOTE: zb_storage uses subtype 'fat' (0x81) — required by esp-zboss-lib v1.x.
+
+# Name,        Type, SubType,  Offset,    Size,
+nvs,           data, nvs,      0x9000,    0x4000,
+otadata,       data, ota,      0xD000,    0x2000,
+phy_init,      data, phy,      0xF000,    0x1000,
+ota_1,         app,  ota_1,    0x250000,  0x140000,
+littlefs,      data, spiffs,   0x390000,  0x30000,
+zb_storage,    data, fat,      0x3C0000,  0x4000,
+zb_fct,        data, fat,      0x3C4000,  0x1000,
+coredump,      data, coredump, 0x3C5000,  0xB000,

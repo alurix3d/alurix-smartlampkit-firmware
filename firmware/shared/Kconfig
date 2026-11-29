@@ -1,0 +1,97 @@
+menu "Smart Lamp Event Log"
+
+    config SMARTLAMP_EVENT_LOG_PERSISTENT
+        bool "Persist the event log to the littlefs partition"
+        default y
+        help
+            BUG-193/BUG-87. REQ 13.3 specifies a 32 KB circular event log
+            (16 KB active + 16 KB backup) on the shared littlefs partition,
+            surviving reboots and firmware switches, so a customer can
+            extract diagnostics after a failure.
+
+            The shared implementation was swapped to a RAM-only ring in
+            BUG-10 to let the setup portal drop the littlefs/VFS dependency
+            and fit its partition. That was right for the portal, but the
+            swap lived in firmware/shared/ and silently took persistence
+            away from every other firmware too.
+
+            With this enabled, the RAM ring stays as the primary sink — it
+            is what DUMP_LOG serves and what keeps working when the
+            filesystem is absent or corrupt — and each entry is ALSO
+            appended to /littlefs/events.log once
+            event_log_attach_storage() has been called (after whoever
+            mounts the partition has done so). Entries written before that
+            point are flushed at attach, so boot milestones persist.
+
+            Disable it on any firmware that must not link the VFS/littlefs
+            stack. The RAM ring, DUMP_LOG and GET /api/log all keep working
+            when disabled — they simply cover the current boot only.
+
+endmenu
+
+menu "Smart Lamp Debug / Testing"
+
+    config SMARTLAMP_TEST_API
+        bool "Enable test instrumentation API"
+        default n
+        help
+            Compile-time flag enabling read-only instrumentation and
+            mock endpoints used by the automated test suite.
+            Code gated behind this flag is excluded from production
+            builds at the preprocessor level — zero size impact.
+
+            MUST be disabled for production/release builds.
+            CI will reject any release build with this enabled.
+
+            When enabled:
+            - Exposes /api/debug/mock_temp for thermal injection testing
+            - (Does NOT alter network behavior or validation logic)
+
+    config SMARTLAMP_TEST_CRASH_AT_BOOT
+        bool "TEST ONLY: deliberately crash shortly after boot"
+        default n
+        depends on SMARTLAMP_TEST_API
+        help
+            BUG-254 fault-injection hook: the firmware abort()s a few
+            seconds after app_main starts — inside the 30 s boot
+            validation window — so the on-hardware rollback matrix can
+            OTA-install a genuinely crashing image and prove the
+            bootloader reverts (ota-architecture.md §5, Tier 1).
+
+            Only ever set by the fixture-image build helper
+            (firmware/tests/device/build_ota_fixture_images.sh). Never
+            enable in sdkconfig.defaults or any template. Depends on
+            SMARTLAMP_TEST_API, which check_shipped_config.py rejects in
+            shipped builds — and this flag is independently rejected
+            there too.
+
+    config SMARTLAMP_DEBUG_WIFI_SSID
+        string "Debug Wi-Fi SSID (HIL test network)"
+        default ""
+        depends on SMARTLAMP_TEST_API
+        help
+            Wi-Fi SSID used for HIL (hardware-in-the-loop) CI test runs.
+            Set via sdkconfig.test overlay (generated from GitHub Secrets
+            HIL_WIFI_SSID). When the device boots a test-api build and
+            finds no NVS Wi-Fi credentials, it seeds NVS with this value
+            so CI runs are fully self-sufficient without manual provisioning.
+            Never compiled into production builds (depends on TEST_API).
+
+    config SMARTLAMP_DEBUG_WIFI_PASS
+        string "Debug Wi-Fi password (HIL test network)"
+        default ""
+        depends on SMARTLAMP_TEST_API
+        help
+            Wi-Fi password for the HIL test network. Set via sdkconfig.test
+            overlay (generated from GitHub Secrets HIL_WIFI_PASS).
+            Never compiled into production builds (depends on TEST_API).
+
+    config SMARTLAMP_THERMAL_OFFSET
+        string "NTC Thermistor calibration offset (C)"
+        default "-1.38"
+        help
+            Systemic thermal calibration offset applied to NTC readings
+            to correct for component tolerance and PCB impedance variations.
+            Defaults to "-1.38" for the Rev-B batch.
+
+endmenu

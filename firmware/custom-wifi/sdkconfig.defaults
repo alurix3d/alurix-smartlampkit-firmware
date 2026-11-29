@@ -1,0 +1,141 @@
+# Smart Lamp Kit — Custom Wi-Fi Firmware
+# SDK Configuration Defaults
+# Target hardware: Custom ESP32-C6 PCB + SK6812 RGBW LED ring
+
+# Flash size for XIAO ESP32-C6 (4 MB)
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_HEADER_FLASHSIZE_UPDATE=y
+
+# Custom partition table (factory + dual OTA with 1.5 MB slots)
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# --- Smart Lamp Kit hardware configuration (Kconfig.projbuild) ---
+# Custom PCB: 11-LED ring on GPIO 19, button on GPIO 1
+CONFIG_SMARTLAMP_NUM_LEDS=11
+CONFIG_SMARTLAMP_LED_GPIO=19
+CONFIG_SMARTLAMP_BUTTON_GPIO=1
+CONFIG_SMARTLAMP_THERMAL_OFFSET="-1.38"
+
+# Log output
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# Enable USB Serial/JTAG console
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_HTTPD_WS_SUPPORT=y
+
+# Support large headers from modern mobile browsers
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=4096
+CONFIG_HTTPD_MAX_URI_LEN=1024
+
+# --- Size optimizations (BUG-183) ---
+# Mirrors proven setup-portal optimizations from BUG-10.
+
+# Compiler: switch from debug (-Og) to size (-Os)
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+# Silent assertions: remove file/line strings from abort messages
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
+
+# Remove esp_err_to_name() string lookup table (~10-20 KB)
+CONFIG_ESP_ERR_TO_NAME_LOOKUP=n
+
+# Disable enterprise Wi-Fi (WPA2-Enterprise / EAP) — not used on home networks
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+
+# Disable WPA3-OWE (Opportunistic Wireless Encryption) — not needed
+CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA=n
+
+# Disable AMPDU (block ack aggregation) — marginal throughput gain, saves code size
+CONFIG_ESP_WIFI_AMPDU_TX_ENABLED=n
+CONFIG_ESP_WIFI_AMPDU_RX_ENABLED=n
+
+# Disable IPv6 — not used by the lamp
+CONFIG_LWIP_IPV6=n
+
+# --- 802.15.4 radio and Wi-Fi coexistence (BUG-338, mirrors the portal's BUG-326) ---
+# custom-wifi is Wi-Fi only; BT is already off on this target. ESP-IDF
+# compiles 802.15.4 in by default on the ESP32-C6, and with it the coexistence
+# arbiter, which only exists to schedule two radios. Beyond the few KB, this
+# matters because ESP_COEX_SW_COEXIST_ENABLE `select`s
+# ESP_WIFI_STA_DISCONNECTED_PM_ENABLE (esp_coex/Kconfig:15): the =n below only
+# sticks once both are compiled out.
+CONFIG_IEEE802154_ENABLED=n
+CONFIG_ESP_COEX_SW_COEXIST_ENABLE=n
+
+# No modem sleep while the idle station interface is disconnected (BUG-338).
+# The unprovisioned AP runs APSTA with a station that never connects, so the
+# ESP-IDF default (y) lets the radio doze exactly while a phone joins the AP.
+# BUG-324 measured this on the portal: iPhone joins 8/8 with it off, 0/5 with
+# it on. wifi_manager_init() also clears cfg.sta_disconnected_pm at
+# esp_wifi_init(), so the behaviour holds even if a future dependency selects
+# this option back on. check_shipped_config.py fails CI if the generated
+# custom-wifi config enables it again.
+CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=n
+
+# Trusted roots: our own bundle, not ESP-IDF's (BUG-429). ESP-IDF's "common"
+# selection includes Sectigo's AAA Certificate Services, which cross-signs the
+# compromised eMudhra intermediates, and OTA images carry no signature of
+# their own, so a forged ota.alurix.io certificate meant arbitrary firmware.
+# alurix_ca_bundle.pem is that selection minus AAA, generated and explained by
+# firmware/scripts/ca_bundle.py; CI checks every build embedded exactly it.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE=y
+CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE_PATH="../shared/certs/alurix_ca_bundle.pem"
+
+# mbedTLS: strip unused elliptic curves
+CONFIG_MBEDTLS_ECP_DP_SECP192R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP384R1_ENABLED=y
+CONFIG_MBEDTLS_ECP_DP_SECP521R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP192K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP224K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_SECP256K1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP256R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP384R1_ENABLED=n
+CONFIG_MBEDTLS_ECP_DP_BP512R1_ENABLED=n
+
+# Disable TLS renegotiation — not needed for OTA HTTPS
+CONFIG_MBEDTLS_SSL_RENEGOTIATION=n
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_MAX_CERTS=200
+
+# Reduce mbedtls memory footprint — asymmetric buffers: full 16KB in, 2KB out.
+# Cloudflare R2 sends standard 16KB TLS records; smaller input buffers cause
+# record_overflow alerts and PEER_CLOSE_NOTIFY errors during firmware downloads.
+CONFIG_MBEDTLS_ASYMMETRIC_CONTENT_LEN=y
+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=16384
+CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=2048
+
+# Hardware crypto accelerators: SHA and MPI (RSA) are BOTH disabled due to ESP32-C6 IROM memcpy load access fault
+CONFIG_MBEDTLS_HARDWARE_SHA=n
+CONFIG_MBEDTLS_HARDWARE_MPI=n
+
+# --- OTA rollback (BUG-140, ota-architecture §5 / D9.1) ---
+# OTA-installed images boot PENDING_VERIFY and must mark themselves valid
+# within 30 s (lamp_boot_validate) or the bootloader reverts on next boot.
+# Serially-flashed images are UNDEFINED — no enforcement.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# --- Core dump to flash (BUG-26, REQ §13.2) ---
+# A panic writes an ELF core dump to the `coredump` data partition
+# (partitions_unified.csv: `coredump, data, coredump, 0x3C5000, 0xB000` —
+# 44 KB), read back over GET /api/coredump. ELF is what esp-coredump decodes
+# against firmware.elf; CRC32 is the cheaper checksum and the one the
+# integrity check at boot (CHECK_BOOT) and esp_core_dump_image_check()
+# verify. The dump holds the crashed task's registers and every task's USED
+# stack (pxTopOfStack..pxEndOfStack), not the whole allocation, and the
+# writer refuses ("Not enough space to save core dump!") rather than
+# truncating when the total exceeds the partition — so the partition either
+# holds a valid image or nothing. ESP_COREDUMP_MAX_TASKS_NUM stays at its
+# default (64): the firmware runs about 20 tasks. ESP_COREDUMP_CAPTURE_DRAM
+# stays off — its help asks for at least 128 KB of partition.
+# The dump is written on its own 1792-byte stack rather than the crashed
+# task's (the default, 0): a stack overflow is one of the crashes this exists
+# to diagnose, and writing the dump on the stack that overflowed is how that
+# dump gets lost. The Kconfig help suggests 1300-1800; the cost is that much
+# DRAM, permanently.
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
+CONFIG_ESP_COREDUMP_CHECK_BOOT=y
+CONFIG_ESP_COREDUMP_STACK_SIZE=1792

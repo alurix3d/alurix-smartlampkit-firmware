@@ -1,0 +1,49 @@
+# Smart Lamp Kit — Unified Partition Table
+#
+# A SINGLE partition table used by ALL firmwares (factory, custom-wifi, zigbee).
+# Flash this binary (partitions.bin) at 0x8000 on every device.
+#
+# Layout (4 MB flash = 0x400000 bytes):
+#
+#   0x00000 – 0x08FFF  Second-stage bootloader (managed by IDF)
+#   0x09000 – 0x0CFFF  NVS (16 KB)
+#   0x0D000 – 0x0EFFF  OTA data / boot selection (8 KB)
+#   0x0F000 – 0x0FFFF  PHY calibration data (4 KB)
+#   0x10000 – 0x10FFFF factory   — Setup portal firmware      (1 MB)
+#   0x110000 – 0x24FFFF ota_0   — Runtime slot A: ESPHome (factory bundle) or Custom Wi-Fi (1.25 MB)
+#   0x250000 – 0x38FFFF ota_1   — Runtime slot B: Zigbee (factory bundle)  (1.25 MB)
+#   0x390000 – 0x3BFFFF littlefs — JSON presets, configs       (192 KB)
+#   0x3C0000 – 0x3C3FFF zb_storage — Zigbee NVRAM (ZBOSS)     (16 KB)
+#   0x3C4000 – 0x3C4FFF zb_fct  — Zigbee factory config       (4 KB)
+#   0x3C5000 – 0x3CFFFF coredump — Crash diagnostics          (44 KB)
+#   Total: 0x3D0000 = 3,997,696 bytes — fits in 4 MB (0x400000)
+#
+# NOTE: zb_storage uses subtype 'fat' (0x81) — required by esp-zboss-lib v1.x.
+#       SDK v2.x+ would use subtype 'nvs' instead.
+#
+# NOTE: 'littlefs' below is a partition NAME, not the subtype of the same name.
+#       Every build therefore prints:
+#
+#         WARNING: Partition has name 'littlefs' which is a partition subtype,
+#         but this partition has non-matching type 0x1 and subtype 0x82.
+#
+#       That is expected and deliberate. The name is what the firmware mounts by
+#       (`partition_label = "littlefs"` in preset_manager.c, and the erase in
+#       lamp_reset.c and the ESPHome lambda), so renaming it would need every one
+#       of those changed together — and would orphan the presets on every device
+#       already in the field, since the mount would no longer find its partition.
+#       The subtype stays 'spiffs' (0x82) because that is what esp_littlefs
+#       registers against here. Nothing is wrong; do not "fix" the warning.
+
+# Name,        Type, SubType,  Offset,    Size,
+nvs,           data, nvs,      0x9000,    0x4000,
+otadata,       data, ota,      0xD000,    0x2000,
+phy_init,      data, phy,      0xF000,    0x1000,
+factory,       app,  factory,  0x10000,   0x100000,
+ota_0,         app,  ota_0,    0x110000,  0x140000,
+ota_1,         app,  ota_1,    0x250000,  0x140000,
+littlefs,      data, spiffs,   0x390000,  0x30000,
+zb_storage,    data, fat,      0x3C0000,  0x4000,
+zb_fct,        data, fat,      0x3C4000,  0x1000,
+coredump,      data, coredump, 0x3C5000,  0xB000,
+

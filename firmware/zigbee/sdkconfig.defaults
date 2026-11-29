@@ -1,0 +1,59 @@
+# Smart Lamp Kit — Zigbee 3.0 Router Firmware
+# SDK Configuration Defaults
+# Target hardware: Custom ESP32-C6 PCB + SK6812 RGBW LED ring (warm white only)
+
+# Flash size (4 MB)
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+CONFIG_ESPTOOLPY_HEADER_FLASHSIZE_UPDATE=y
+
+# Custom partition table
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# --- Zigbee stack ---
+CONFIG_ZB_ENABLED=y
+CONFIG_ZB_RADIO_NATIVE=y
+CONFIG_ZB_ZCZR=y
+
+# --- Disable Wi-Fi (Zigbee-only firmware) ---
+CONFIG_ESP_WIFI_ENABLED=n
+
+# --- Disable Bluetooth ---
+CONFIG_BT_ENABLED=n
+
+# --- Smart Lamp Kit hardware configuration ---
+CONFIG_SMARTLAMP_NUM_LEDS=11
+CONFIG_SMARTLAMP_LED_GPIO=19
+CONFIG_SMARTLAMP_BUTTON_GPIO=1
+CONFIG_SMARTLAMP_THERMAL_OFFSET="-1.38"
+
+# --- Compiler ---
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+# Silent assertions: drop the file/line/expression strings from assert()
+# (SH-20; custom-wifi and setup-portal already do). 40 KB smaller, so every
+# Zigbee OTA transfer is ~5 % shorter. A failed assert still aborts and
+# prints "abort() was called" and the backtrace, which reset_watch.py
+# matches and addr2line decodes against the release ELF.
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
+# CONFIG_ESP_ERR_TO_NAME_LOOKUP stays at its default (y) here, unlike the other
+# two firmwares: main.c names errors through esp_err_to_name(), one of them
+# into the persistent event log, and with the table off each would read
+# "UNKNOWN ERROR" (BUG-359). test_no_unknown_error.py pins this.
+
+# --- Logging ---
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# --- Enable USB Serial/JTAG console ---
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# --- Watchdog ---
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=8
+
+# --- OTA rollback (BUG-140, ota-architecture §5 / D9.1) ---
+# OTA-installed images boot PENDING_VERIFY and must mark themselves valid
+# within 30 s (lamp_boot_validate) or the bootloader reverts on next boot.
+# Serially-flashed images are UNDEFINED — no enforcement.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

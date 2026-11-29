@@ -1,0 +1,76 @@
+THIRD-PARTY NOTICES
+
+The firmware in this repository is GPL-3.0-only (see COPYING). It builds on the
+code below, which stays under its own license. Each license's full text is in the
+project linked, and PlatformIO or ESPHome downloads a copy with the code at build time.
+
+Generated from each firmware's dependencies.lock by the export.
+
+ESP-IDF components
+------------------
+espressif/cjson 1.7.19~2
+  Used by: custom-wifi, setup-portal, zigbee
+  License: MIT
+  Source:  https://github.com/espressif/idf-extra-components/tree/master/cjson
+
+espressif/esp-zboss-lib 1.6.4
+  Used by: zigbee
+  License: Espressif/DSR BSD-style license, binary library. It forbids reverse engineering, and permits binary redistribution without reproducing the notice only when embedded in an Espressif chip's product or its software update
+  Source:  https://github.com/espressif/esp-zboss-lib
+
+espressif/esp-zigbee-lib 1.6.8
+  Used by: zigbee
+  License: Apache-2.0, binary library
+  Source:  https://github.com/espressif/esp-zigbee-sdk
+
+espressif/led_strip 3.0.3
+  Used by: custom-wifi, setup-portal, zigbee
+  License: Apache-2.0
+  Source:  https://github.com/espressif/idf-extra-components/tree/master/led_strip
+
+espressif/mdns 1.14.1
+  Used by: custom-wifi
+  License: Apache-2.0
+  Source:  https://github.com/espressif/esp-protocols/tree/master/components/mdns
+
+ESP-IDF 5.5.3
+  Used by: custom-wifi, setup-portal, zigbee
+  License: Apache-2.0, with components under their own licenses
+  Source:  https://github.com/espressif/esp-idf
+
+joltwallet/littlefs 1.23.1
+  Used by: custom-wifi, setup-portal, zigbee
+  License: MIT; includes LittleFS, BSD-3-Clause
+  Source:  https://github.com/joltwallet/esp_littlefs
+
+Other
+-----
+ESPHome
+  Used by: `esphome<2026.7`, firmware/esphome
+  License: GPL-3.0 C++ runtime, MIT Python
+  Source:  https://github.com/esphome/esphome
+
+ESP-IDF as ESPHome selects it
+  Used by: firmware/esphome (`version: recommended`)
+  License: Apache-2.0, with components under their own licenses
+  Source:  https://github.com/espressif/esp-idf
+
+Root certificates
+  Used by: firmware/shared/certs/alurix_ca_bundle.pem
+  License: Selected from ESP-IDF's certificate bundle, from Mozilla's CA list
+  Source:  https://wiki.mozilla.org/CA/Included_Certificates
+
+Manrope
+  Used by: firmware/shared/web (a subset, in the setup portal and custom-wifi pages)
+  License: SIL Open Font License 1.1, firmware/shared/web/OFL.txt
+  Source:  https://github.com/sharanda/manrope
+
+Unity
+  Used by: host tests only, downloaded at test time
+  License: MIT
+  Source:  https://github.com/ThrowTheSwitch/Unity
+
+cJSON
+  Used by: host tests only, downloaded at test time
+  License: MIT
+  Source:  https://github.com/DaveGamble/cJSON

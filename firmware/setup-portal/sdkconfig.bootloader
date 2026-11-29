@@ -1,0 +1,6 @@
+# Managed-bootloader overlay (BUG-253, ota-architecture.md §4.5).
+# Applied via SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.bootloader" by
+# firmware/scripts/build_managed_bootloader.py — never by a plain `pio run`.
+# A rollback-ENABLED bootloader is safe for apps built without rollback: they
+# boot normally. The app-side flag is in each firmware's sdkconfig.defaults (BUG-140).
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

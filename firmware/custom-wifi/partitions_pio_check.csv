@@ -1,0 +1,18 @@
+# Smart Lamp Kit — Custom Wi-Fi PlatformIO Build Partition CSV
+#
+# This CSV is used ONLY for PlatformIO compilation (board_build.partitions).
+# It defines ota_0 as the ONLY app partition so PlatformIO's checkprogsize
+# correctly uses 1.25 MB as the size limit.
+#
+# The partition table actually flashed to hardware is partitions_unified.csv,
+# which includes factory + ota_0 + ota_1. It is always flashed via:
+#   esptool.py write_flash 0x8000 setup-portal/.pio/build/.../partitions.bin
+#
+# Name,        Type, SubType,  Offset,    Size,
+nvs,           data, nvs,      0x9000,    0x4000,
+otadata,       data, ota,      0xD000,    0x2000,
+phy_init,      data, phy,      0xF000,    0x1000,
+ota_0,         app,  ota_0,    0x70000,   0x140000,
+ota_1,         app,  ota_1,    0x1F0000,  0x140000,
+littlefs,      data, spiffs,   0x390000,  0x30000,
+coredump,      data, coredump, 0x3C0000,  0x10000,

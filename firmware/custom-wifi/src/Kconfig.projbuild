@@ -1,0 +1,114 @@
+menu "Smart Lamp Kit"
+
+    menu "Hardware Configuration"
+
+        config SMARTLAMP_NUM_LEDS
+            int "Number of LEDs"
+            default 11
+            range 1 100
+            help
+                Number of SK6812 RGBW LEDs on the strip/ring.
+                Production PCB: 11. Dev board (XIAO + ring): 12 or 16.
+
+        config SMARTLAMP_LED_GPIO
+            int "LED data GPIO pin"
+            default 19
+            range 0 30
+            help
+                GPIO pin connected to the SK6812 data line (via level shifter on production PCB).
+                Custom ESP32-C6 PCB default: GPIO 19.
+
+        config SMARTLAMP_BUTTON_GPIO
+            int "User button GPIO pin"
+            default 1
+            range 0 30
+            help
+                GPIO pin for the user-facing tactile button (active-low with internal pull-up).
+                Custom ESP32-C6 PCB default: GPIO 1.
+
+    endmenu
+
+    menu "Features"
+
+        config SMARTLAMP_UPDATE_MANIFEST_URL
+            string "Runtime update manifest URL"
+            default "https://ota.alurix.io/custom-wifi/manifest.json"
+            help
+                HTTPS URL to this firmware's runtime update manifest
+                (single-object schema D2.3, ota-architecture.md 3.2).
+                Checked when the user opens the Web UI (max once per day)
+                or presses "Check for updates" in Settings. The default is
+                the production CDN and is what every shipped build must
+                carry; check_shipped_config.py enforces it.
+
+        config SMARTLAMP_ENABLE_USB_API
+            bool "Enable the USB Serial JSON API"
+            default y
+            help
+                Serve the REST API over USB CDC as well as HTTP (BUG-157,
+                REQ 11.1): the same paths, methods, bodies, status codes and
+                error messages, wrapped in a one-object-per-line JSON
+                envelope.
+
+                Default y because this ships. A default-n transport is one
+                the HIL suite never exercises, so it would rot.
+
+                Installs the USB Serial/JTAG driver so the shared console
+                listener blocks on data instead of polling every 50 ms, and
+                gives that listener a larger line buffer. Other firmwares are
+                unaffected either way.
+
+        config SMARTLAMP_USB_API_MAX_LINE
+            int "Maximum USB API request line (bytes)"
+            default 1024
+            range 256 4096
+            depends on SMARTLAMP_ENABLE_USB_API
+            help
+                Longest accepted NDJSON request line, newline included. A
+                longer line is answered with "Line too long" and discarded up
+                to the next newline, so the stream resynchronises rather than
+                mis-parsing the tail as a new request.
+
+                This also sizes the shared serial listener's line buffer in
+                this firmware only; setup-portal and zigbee keep their 128
+                bytes (the portal is at ~93 % of its partition).
+
+        config SMARTLAMP_ENABLE_SYSLOG
+            bool "Enable remote syslog (UDP, developer-only)"
+            default n
+            help
+                Forward ESP_LOGx output to a remote syslog server via UDP.
+                Developer/debug feature only — target is configured at compile
+                time. Not for production use. Disabled by default.
+
+        config SMARTLAMP_SYSLOG_HOST
+            string "Syslog server IPv4 address"
+            default "192.168.1.100"
+            depends on SMARTLAMP_ENABLE_SYSLOG
+            help
+                IPv4 address of the remote UDP syslog receiver.
+
+        config SMARTLAMP_SYSLOG_PORT
+            int "Syslog server UDP port"
+            default 514
+            range 1 65535
+            depends on SMARTLAMP_ENABLE_SYSLOG
+            help
+                UDP port of the remote syslog receiver. Standard is 514.
+
+        config SMARTLAMP_WIFI_MODEM_SLEEP
+            bool "Wi-Fi modem power save (WIFI_PS_MIN_MODEM)"
+            default n
+            help
+                Let the Wi-Fi radio sleep between DTIM beacons (ESP-IDF
+                WIFI_PS_MIN_MODEM). Disabled by default since BUG-302: the lamp
+                is mains-powered, and at a marginal signal modem sleep turned
+                a -75 dBm link into 2 s p95 / 5 s worst-case latency with
+                seconds-long inbound stalls (measured on the HIL bench); with
+                power save off the same link measured 43 ms p95. Costs roughly
+                60-70 mA extra at 3.3 V while idle (datasheet estimate). Only
+                a battery-powered variant would want this back on.
+
+    endmenu
+
+endmenu

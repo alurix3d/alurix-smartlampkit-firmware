@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Alurix Smart Lamp Kit Setup</title>
+  <style>
+    @font-face { font-family: 'Manrope'; font-weight: 200 800; font-display: swap; src: url(data:font/woff2;base64,@MANROPE_WOFF2@) format('woff2'); }
+    :root {
+      --bg: #FAF7F3; --surf: #FFFFFF; --surf2: #F3ECE4; --ink: #1E1A17; --muted: #675C54; --line: #E4DACF; --line2: #CFC4BB;
+      --fill: #FF7E5F; --fill-press: #F26A49; --on-fill: #09090B; --accent: #A53B22; --soft: #FFE3DA; --on-soft: #6E2412;
+      --err: #A3241A; --err-bg: #FDECEA; --warn: #6B4A00; --warn-bg: #FFF2C4;
+      --white: var(--ink); --text: var(--ink); --dim: var(--muted); --accent-hl: var(--accent);
+      --head: 'Manrope', system-ui, sans-serif; --body: 'Manrope', system-ui, sans-serif;
+      --ease: cubic-bezier(.2,.7,.2,1);
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #100D0C; --surf: #1A1614; --surf2: #251F1C; --ink: #F7F0EA; --muted: #BBADA3; --line: #352C28; --line2: #4A413B;
+        --fill-press: #FF9478; --accent: #FF9B82; --soft: #3A211B; --on-soft: #FFD3C7;
+        --err: #FFB4A6; --err-bg: #3A1A16; --warn: #F0D27A; --warn-bg: #3A3112;
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--body); }
+    body { background: var(--bg); color: var(--ink); min-height: 100vh; min-height: 100dvh; -webkit-text-size-adjust: 100%; }
+    a { color: var(--accent); }
+
+    .container { width: 100%; max-width: 440px; margin: 0 auto; padding: 22px 22px 28px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: clip; }
+    /* overflow-x: clip keeps a step's slide-in from widening the page for a moment on narrow phones. */
+    .top { display: flex; flex-direction: column; gap: 14px; margin-bottom: 30px; }
+    .wordmark { line-height: 0; color: var(--ink); }
+    .wordmark svg { display: block; width: 96px; height: auto; fill: currentColor; }
+    .rail { height: 4px; border-radius: 4px; background: var(--surf2); overflow: hidden; }
+    .rail i { display: block; height: 4px; width: 12%; border-radius: 4px; background: var(--fill); transition: width .5s var(--ease); }
+
+    h1 { font: 500 31px/1.1 var(--head); letter-spacing: -0.02em; color: var(--ink); margin-bottom: 10px; text-wrap: balance; }
+    h1 + .subtitle, h1 + .muted { margin-top: 0; }
+    .subtitle { font-size: 1rem; line-height: 1.45; color: var(--muted); margin-bottom: 24px; overflow-wrap: anywhere; }
+
+    .step { display: none; }
+    .step.active { display: block; animation: stepIn .32s var(--ease) both; }
+    @keyframes stepIn { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+
+    /* ---- Banners ---- */
+    .banner { display: none; border-radius: 12px; padding: 13px 15px; font-size: .92rem; margin-bottom: 18px; line-height: 1.45; text-align: left; }
+    .banner.error { background: var(--err-bg); color: var(--err); }
+    .banner.warn { background: var(--warn-bg); color: var(--warn); }
+    .banner.show { display: block; }
+
+    /* ---- Protocol and material cards ---- */
+    .proto-cards { display: flex; flex-direction: column; gap: 10px; margin-bottom: 4px; }
+    .proto-card { position: relative; display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surf); cursor: pointer; transition: border-color .2s, transform .15s var(--ease), opacity .25s; }
+    .proto-card:hover:not(.disabled) { border-color: var(--ink); }
+    .proto-card:active:not(.disabled) { transform: scale(.985); }
+    .proto-card.disabled { cursor: not-allowed; opacity: .55; }
+    .proto-card.disabled .proto-icon { background: var(--surf2); }
+    /* BUG-84: normal text, not small print: a court asks whether it could be read. */
+    .terms { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 18px; font-size: 0.9rem; line-height: 1.45; color: var(--white); cursor: pointer; }
+    .terms input { width: 22px; height: 22px; flex: none; padding: 0; margin: 0; accent-color: var(--ink); }
+    .terms a { color: var(--accent-hl); text-decoration: underline; font-weight: 600; overflow-wrap: anywhere; }
+    .proto-icon { width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--soft); border-radius: 50%; transition: background .25s; }
+    .proto-icon svg { width: 22px; height: 22px; stroke: var(--accent); stroke-width: 1.8; }
+    .proto-info { flex: 1; }
+    .proto-name { font-size: 1.03rem; font-weight: 650; color: var(--ink); margin-bottom: 2px; }
+    .proto-desc { font-size: .85rem; line-height: 1.35; color: var(--muted); }
+    .proto-card:has(.slot-badge.download) .proto-name { padding-right: 84px; }
+    .slot-badge { position: absolute; top: 12px; right: 12px; border-radius: 999px; padding: 3px 10px; font-size: .74rem; font-weight: 600; }
+    .slot-badge.download { background: var(--surf2); color: var(--muted); }
+
+    /* ---- Network list: rows arrive one after another ---- */
+    .network-list { max-height: 300px; overflow-y: auto; margin-top: 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--surf); }
+    .network-item { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background .15s; animation: rowIn .3s var(--ease) both; }
+    .network-item:last-child { border-bottom: 0; }
+    .network-list:empty { display: none !important; }
+    .network-item:hover { background: var(--surf2); }
+    .network-item:nth-child(2) { animation-delay: .05s; } .network-item:nth-child(3) { animation-delay: .1s; } .network-item:nth-child(4) { animation-delay: .15s; }
+    .network-item:nth-child(5) { animation-delay: .2s; } .network-item:nth-child(6) { animation-delay: .25s; } .network-item:nth-child(n+7) { animation-delay: .3s; }
+    @keyframes rowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    /* BUG-237: long SSIDs truncate; the signal column never shrinks or wraps */
+    .network-item .ssid { font-weight: 550; color: var(--ink); flex: 1; min-width: 0; margin-right: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .network-item .rssi { font-size: .8rem; color: var(--muted); flex-shrink: 0; white-space: nowrap; }
+
+    /* ---- Inputs ---- */
+    .input-group { margin-bottom: 16px; }
+    .input-group label { display: block; margin-bottom: 8px; font-size: .92rem; font-weight: 600; color: var(--ink); }
+    input { width: 100%; padding: 15px 14px; background: var(--surf); border: 1px solid var(--line2); color: var(--ink); border-radius: 12px; font-size: 1rem; transition: border-color .2s, box-shadow .2s; }
+    input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--soft); }
+    /* One visible focus ring for keyboards everywhere; input:focus below removes the browser's own. */
+    :focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    input::placeholder { color: var(--muted); opacity: .85; }
+
+    /* ---- Buttons ---- */
+    button { width: 100%; padding: 16px; background: var(--fill); color: var(--on-fill); border: 1.5px solid transparent; border-radius: 14px; font-size: 1.03rem; font-weight: 650; cursor: pointer; transition: background .15s, transform .15s var(--ease); margin-top: 18px; }
+    button:hover { background: var(--fill-press); }
+    button:active { transform: scale(.98); }
+    button:disabled { background: var(--surf2); color: var(--muted); cursor: not-allowed; transform: none; }
+    .btn-ghost { background: transparent; color: var(--ink); border-color: var(--line2); margin-top: 10px; }
+    .btn-ghost:hover { background: var(--surf2); }
+
+    /* ---- Waiting ---- */
+    .loader { width: 44px; height: 44px; border: 3px solid var(--surf2); border-radius: 50%; border-top-color: var(--fill); animation: spin .9s linear infinite; margin: 28px auto 22px; }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    /* ---- Done mark: the circle settles, then the check draws itself ---- */
+    .mark { width: 68px; height: 68px; padding: 17px; margin: 4px auto 20px; border-radius: 50%; background: var(--soft); animation: pop .5s cubic-bezier(.3,1.4,.5,1) both; }
+    .mark svg { display: block; width: 34px; height: 34px; margin: 0 auto; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; animation: draw .45s .2s ease-out both; }
+    @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+
+    .center { text-align: center; }
+    .muted { color: var(--muted); font-size: .95rem; line-height: 1.5; margin-top: 10px; text-wrap: pretty; }
+
+    /* ---- Progress ---- */
+    .progress-wrap { width: 100%; height: 8px; background: var(--surf2); border-radius: 8px; margin: 22px 0 10px; overflow: hidden; }
+    .progress-bar { height: 100%; width: 0%; background: var(--fill); border-radius: 8px; transition: width .4s var(--ease); }
+    .dl-stats { display: flex; justify-content: space-between; font-size: .88rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    #dl-pct { font: 500 2.6rem/1 var(--head); color: var(--ink); letter-spacing: -0.02em; align-self: flex-end; }
+    #dl-size { align-self: flex-end; }
+
+    /* ---- Info card: where the lamp lives, on the prepare, started, signpost, success and goodbye screens ---- */
+    .info-card { background: var(--surf); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px 20px; margin: 22px 0; text-align: left; }
+    .info-card .card-title { margin: 0 0 10px; font-size: .95rem; font-weight: 650; color: var(--ink); }
+    .info-card ol { margin: 0; padding-left: 20px; }
+    .info-card li { color: var(--muted); font-size: .93rem; line-height: 1.5; }
+    .info-card li + li { margin-top: 9px; }
+    .info-card .url { display: block; margin-top: 6px; color: var(--ink); font: 600 1.1rem/1.3 ui-monospace, Menlo, monospace; word-break: break-all; }
+    .info-card button { display: block; margin: 18px auto 0; max-width: 220px; }
+    .btn-copy, .info-card button { display: block; margin-left: auto; margin-right: auto; max-width: 220px; background: transparent; color: var(--ink); border-color: var(--line2); }
+    .btn-copy:hover, .info-card button:hover { background: var(--surf2); }
+
+    /* ---- Dialog: the page's own pop-up, in place of the browser's unstyled alert ---- */
+    .dlg { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; padding: 14px; background: rgba(16,13,12,.45); animation: dlgFade .2s ease both; }
+    .dlg[hidden] { display: none; }
+    .dlg-box { width: 100%; max-width: 420px; background: var(--surf); color: var(--ink); border-radius: 22px; padding: 26px 22px 20px; text-align: center; box-shadow: 0 -8px 40px rgba(16,13,12,.25); animation: dlgUp .32s var(--ease) both; }
+    .dlg-icon { width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 50%; background: var(--err-bg); padding: 13px; }
+    .dlg-icon svg { display: block; width: 26px; height: 26px; fill: none; stroke: var(--err); stroke-width: 3; stroke-linecap: round; }
+    .dlg-box p { font-size: 1rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+    .dlg-box button { margin-top: 20px; }
+    @media (min-width: 600px) { .dlg { align-items: center; } }
+    @keyframes dlgFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes dlgUp { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
+
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="top"><div class="wordmark" role="img" aria-label="Alurix Smart Lamp Kit"><svg viewBox="0 0 223.186 66.8" aria-hidden="true" focusable="false"><path d="M 16.384,0 H 24.32 L 40.704,44.8 H 31.872 L 28.224,34.88 H 12.48 L 8.832,44.8 H 0 Z m 9.92,27.712 -5.952,-17.024 h -0.128 l -5.76,17.024 z M 45.183994,0 h 8.704 v 37.44 h 22.4 v 7.36 h -31.104 z M 80.128086,37.12 V 0 h 8.704 v 34.112 l 3.264,3.264 h 12.544004 l 3.264,-3.264 V 0 h 8.704 v 37.12 l -7.68,7.68 H 87.808086 Z M 160.12813,29.952 V 44.8 h -8.704 V 31.936 l -3.84,-4.288 h -13.952 V 44.8 h -8.704 V 0 h 28.096 l 6.848,6.912 V 20.48 l -4.352,4.416 z m -26.496,-9.472 h 15.424 l 2.24,-2.24 V 9.536 l -2.24,-2.24 h -15.424 z M 168.44809,0 h 8.704 v 44.8 h -8.704 z M 197.56803,21.696 182.59203,0 h 9.792 l 10.112,14.72 10.112,-14.72 h 9.792 l -14.976,21.952 15.616,22.848 h -9.792 l -10.752,-15.808 -10.752,15.808 h -9.792 z"/><path d="m 0.83,64.316 v -2.3 h 3.082 v 1.357 l 0.759,0.759 H 9.432 L 10.214,63.35 V 60.682 L 9.455,59.923 H 3.36 L 0.876,57.439 V 53.184 L 3.36,50.7 h 7.268 l 2.484,2.484 v 2.323 H 10.03 v -1.38 L 9.271,53.368 H 4.717 l -0.759,0.759 v 2.369 l 0.759,0.759 h 6.095 l 2.484,2.484 v 4.531 l -2.53,2.53 H 3.314 Z M 18.82598,50.7 h 2.898 l 4.784,10.396 h 0.046 l 4.807,-10.396 h 2.898 v 16.1 h -3.013 v -9.798 h -0.046 l -3.703,7.544 h -1.932 l -3.68,-7.544 h -0.046 V 66.8 h -3.013 z m 25.931014,0 h 2.852 l 5.888,16.1 h -3.174 l -1.311,-3.565 h -5.658 l -1.311,3.565 h -3.174 z m 3.565,9.959 -2.139,-6.118 h -0.046 l -2.07,6.118 z m 22.434998,0.805 V 66.8 h -3.128 v -4.623 l -1.38,-1.541 h -5.014 V 66.8 h -3.128 V 50.7 h 10.097 l 2.461,2.484 v 4.876 l -1.564,1.587 z m -9.522,-3.404 h 5.543 l 0.805,-0.805 v -3.128 l -0.805,-0.805 h -5.543 z m 18.708992,-4.715 h -4.807 V 50.7 h 12.742 v 2.645 h -4.807 V 66.8 h -3.128 z M 101.97496,50.7 h 3.128 v 13.455 h 8.05 V 66.8 h -11.178 z m 20.41103,0 h 2.852 l 5.888,16.1 h -3.174 l -1.311,-3.565 h -5.658 l -1.311,3.565 h -3.174 z m 3.565,9.959 -2.139,-6.118 h -0.046 l -2.07,6.118 z m 9.78498,-9.959 h 2.898 l 4.784,10.396 h 0.046 l 4.807,-10.396 h 2.898 v 16.1 h -3.013 v -9.798 h -0.046 l -3.703,7.544 h -1.932 l -3.68,-7.544 h -0.046 V 66.8 h -3.013 z m 21.42302,0 h 10.097 l 2.461,2.484 v 5.635 l -2.484,2.507 h -6.946 V 66.8 h -3.128 z m 8.671,8.004 0.805,-0.805 v -3.772 l -0.805,-0.805 h -5.543 v 5.382 z M 184.27298,50.7 h 3.128 v 6.739 h 2.438 l 3.887,-6.739 h 3.519 l -4.715,8.027 5.106,8.073 h -3.588 l -4.232,-6.693 h -2.415 V 66.8 h -3.128 z m 18.08802,0 h 3.128 v 16.1 h -3.128 z m 12.88998,2.645 h -4.807 V 50.7 h 12.742 v 2.645 h -4.807 V 66.8 h -3.128 z"/></svg></div><div class="rail" aria-hidden="true"><i id="rail"></i></div></div>
+
+  <!-- ================================================================
+       Step 1 — Protocol Selection (first screen)
+  ================================================================ -->
+  <div id="step-proto" class="step">
+    <h1>Alurix Smart Lamp Kit Setup</h1>
+    <p class="subtitle">How would you like to control your lamp?</p>
+
+    <div id="debug-banner" class="banner warn" style="display:none; text-align:center; font-weight:650;">
+      DEBUG BUILD: not for production use
+    </div>
+
+    <div id="error-banner" class="banner error">
+      Couldn't connect to Wi-Fi. The password may be wrong or the network is out of range.
+    </div>
+
+    <!-- BUG-84: the owner's chosen wording, verbatim. The URL is frozen on shipped boards. Nothing stores
+         the click, so it asks again after a factory reset. -->
+    <label class="terms" id="terms-label"><input type="checkbox" id="terms-check" autocomplete="off" onchange="updateTerms()"><span>I have read the safety sheet that came with this board and agree to the hardware terms at <a href="https://alurix.io/policies/terms-of-service" target="_blank" rel="noopener">alurix.io/policies/terms-of-service</a>.</span></label>
+
+    <div class="proto-cards">
+
+      <!-- Local Wi-Fi -->
+      <div class="proto-card disabled" tabindex="0" role="button" id="card-wifi" onclick="selectProto('custom-wifi')">
+        <div class="proto-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-hl)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+            <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+            <line x1="12" y1="20" x2="12.01" y2="20"/>
+          </svg>
+        </div>
+        <div class="proto-info">
+          <div class="proto-name">Local Wi&#8209;Fi Control</div>
+          <div class="proto-desc">No smart home system required</div>
+        </div>
+        <!-- BUG-239: badges start hidden/stateless; /api/slots populates them -->
+        <span id="badge-wifi" class="slot-badge" style="visibility:hidden;"></span>
+      </div>
+
+      <!-- ESPHome / Home Assistant -->
+      <div class="proto-card disabled" tabindex="0" role="button" id="card-esphome" onclick="selectProto('esphome')">
+        <div class="proto-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-hl)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+            <polyline points="9 22 9 12 15 12 15 22"/>
+          </svg>
+        </div>
+        <div class="proto-info">
+          <div class="proto-name">Home Assistant</div>
+          <div class="proto-desc">Wi-Fi via ESPHome</div>
+        </div>
+        <span id="badge-esphome" class="slot-badge" style="visibility:hidden;"></span>
+      </div>
+
+      <!-- Zigbee -->
+      <div class="proto-card disabled" tabindex="0" role="button" id="card-zigbee" onclick="selectProto('zigbee')">
+        <div class="proto-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-hl)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+        </div>
+        <div class="proto-info">
+          <div class="proto-name">Zigbee</div>
+          <div class="proto-desc">Connect to any Zigbee hub</div>
+        </div>
+        <span id="badge-zigbee" class="slot-badge" style="visibility:hidden;"></span>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ================================================================
+       Step 2 — Wi-Fi Scan
+  ================================================================ -->
+  <div id="step-scan" class="step">
+    <h1>Select Wi&#8209;Fi Network</h1>
+
+    <div id="scan-loader">
+      <div class="loader"></div>
+      <p class="center" style="color:var(--dim)">Scanning&hellip;</p>
+    </div>
+
+    <div class="network-list" id="network-list-container" style="display:none;"></div>
+    <p id="scan-message" style="display:none; text-align:center; color:var(--err); padding:16px;"></p>
+    <button class="btn-ghost" id="rescan-btn" onclick="startScan()" style="display:none; margin-bottom:8px;">Scan Again</button>
+    <button class="btn-ghost" onclick="showStep('step-proto')">Back</button>
+  </div>
+
+  <!-- ================================================================
+       Step 3 — Password
+  ================================================================ -->
+  <div id="step-pass" class="step">
+    <h1>Enter Wi&#8209;Fi Password</h1>
+    <p class="subtitle" id="selected-network-label">Network Name</p>
+
+    <div id="pass-error-banner" class="banner error" style="display:none; margin-bottom:16px;">
+      Connection failed. Check your password and ensure you are in range of the network.
+      <div id="pass-error-reason" style="display:none; margin-top:6px; font-size:0.9em; opacity:0.85;"></div>
+    </div>
+
+    <div class="input-group">
+      <label for="wifi-pass">Password</label>
+      <input type="password" id="wifi-pass" placeholder="Leave blank if no password"
+             onkeydown="if(event.key==='Enter') submitCredentials()">
+    </div>
+
+    <button id="connect-btn" onclick="submitCredentials()">Connect Lamp</button>
+    <button class="btn-ghost" onclick="showStep('step-scan')">Back</button>
+  </div>
+
+  <!-- ================================================================
+       Step 3b — Enclosure Material Selection
+  ================================================================ -->
+  <div id="step-enclosure" class="step">
+    <h1>Lamp Material</h1>
+    <p class="subtitle" id="enclosure-subtitle">What type of filament will you use for your lamp?</p>
+
+    <div class="proto-cards">
+      <div class="proto-card" tabindex="0" role="button" onclick="selectEnclosure('pla')">
+        <div class="proto-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-hl)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="6" width="20" height="12" rx="2"/>
+            <path d="M12 6v12"/>
+            <path d="M2 12h20"/>
+          </svg>
+        </div>
+        <div class="proto-info">
+          <div class="proto-name">Standard PLA</div>
+          <div class="proto-desc">Low-temp filament.</div>
+        </div>
+      </div>
+
+      <div class="proto-card" tabindex="0" role="button" onclick="selectEnclosure('high-temp')">
+        <div class="proto-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-hl)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v6l3 3"/>
+            <path d="M8 12a4 4 0 1 0 8 0 6 6 0 0 0-8-8"/>
+            <path d="M12 18a6 6 0 0 0 6-6"/>
+            <circle cx="12" cy="18" r="4"/>
+          </svg>
+        </div>
+        <div class="proto-info">
+          <div class="proto-name">High-Temp Filament</div>
+          <div class="proto-desc">PETG, ASA, ABS, or other heat-resistant filament.</div>
+        </div>
+      </div>
+    </div>
+
+    <p class="muted center" id="enclosure-note" style="margin-top:14px; font-size:0.8rem;">Sets thermal limits to prevent warping.</p>
+    <button class="btn-ghost" id="enclosure-back-btn" onclick="showStep(enclosureBackStep)">Back</button>
+  </div>
+
+  <!-- ================================================================
+       Step 4a — Download Preparation: show IP, copy, start download
+  ================================================================ -->
+  <div id="step-prepare" class="step">
+    <div style="text-align:center;">
+      <div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+      <h1>Connected</h1>
+      <p class="muted" style="margin-bottom:20px;">
+        Your lamp needs to download firmware before it can start.
+      </p>
+
+      <div class="info-card">
+        <p class="card-title">After starting the download:</p>
+        <ol>
+          <li id="prepare-hint" style="display:none;"></li>
+          <li>Switch to your Wi&#8209;Fi network</li>
+          <li>Open your browser and go to:
+            <span class="url" id="prepare-url" data-slot>http://0.0.0.0</span>
+          </li>
+        </ol>
+      </div>
+
+      <button onclick="copyUrl('prepare-url','prepare-copy-btn')" id="prepare-copy-btn" class="btn-copy" style="max-width:220px; margin-bottom:14px;">Copy Link</button>
+      <button onclick="startDownload()" id="start-dl-btn">Start Download</button>
+
+      <!-- BUG-82: GPLv3 conveying notice at the point of download (licensing-strategy.md §4).
+           Every downloadable firmware (Wi-Fi, Zigbee, ESPHome) is GPL-3.0-only. -->
+      <p class="muted" id="license-notice" style="margin-top:10px; font-size:0.72rem;">The firmware your lamp downloads is free software, &copy; Alurix, licensed under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener" style="color:var(--accent-hl)">GNU GPL v3</a> with no warranty. Source code: <a href="https://github.com/alurix3d/alurix-smartlampkit-firmware" target="_blank" rel="noopener" style="color:var(--accent-hl)">github.com/alurix3d/alurix-smartlampkit-firmware</a>. The ESPHome option also includes <a href="https://github.com/esphome/esphome" target="_blank" rel="noopener" style="color:var(--accent-hl)">ESPHome</a> (&copy; the ESPHome authors, GPL v3 / MIT).</p>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       Step 4b — Download Started (STATIC — no XHR from here)
+  ================================================================ -->
+  <div id="step-download-started" class="step">
+    <div style="text-align:center;">
+      <div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+      <h1>Download Started</h1>
+      <p class="muted" style="margin-bottom:20px;">
+        Your lamp is downloading firmware in the background.
+        The download will continue even if you close this page.
+      </p>
+
+      <div class="info-card">
+        <p class="card-title">To check download progress:</p>
+        <ol>
+          <li id="started-hint" style="display:none;"></li>
+          <li>Switch to your Wi&#8209;Fi network</li>
+          <li>Open your browser and go to:
+            <span class="url" id="started-url" data-slot>http://0.0.0.0</span>
+          </li>
+        </ol>
+      </div>
+
+      <button onclick="copyUrl('started-url','started-copy-btn')" id="started-copy-btn" class="btn-copy" style="max-width:220px; margin-bottom:14px;">Copy Link</button>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       Signpost — shown on AP when download is active/complete
+  ================================================================ -->
+  <div id="step-signpost" class="step">
+    <div style="text-align:center;">
+      <!-- filled by showSignpost(); never rendered in this default state -->
+      <div id="signpost-icon-downloading" style="display:none; margin-bottom:10px;">
+        <!-- Circled down-arrow rather than an emoji: this screen means "downloading", and the
+             plug emoji it used to show read as "power". Drawn in the same stroked style as the
+             protocol-card icons. -->
+        <svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="7" x2="12" y2="15.5"/><polyline points="8.4 12.1 12 15.7 15.6 12.1"/></svg>
+      </div>
+      <div id="signpost-icon-complete" class="mark" style="display:none;"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+      <h1 id="signpost-title">Setup In Progress</h1>
+      <p class="muted" id="signpost-message" style="margin-bottom:20px;"></p>
+
+      <div id="signpost-url-block">
+        <div class="info-card" style="text-align:center;">
+          <p class="card-title" id="signpost-url-title">Continue setup at:</p>
+          <span class="url" id="signpost-url">http://0.0.0.0</span>
+        </div>
+
+        <button onclick="copyUrl('signpost-url','signpost-copy-btn')" id="signpost-copy-btn" class="btn-copy" style="max-width:220px;">Copy Link</button>
+      </div>
+
+      <!-- BUG-378: the "complete" signpost finishes setup from here. The
+           station link is down after validation, so the address above is
+           where the lamp WILL be, not somewhere to go and press Reboot. -->
+      <div id="signpost-actions" style="display:none; margin-top:18px;">
+        <button onclick="rebootLamp(this)" id="signpost-reboot-btn">Reboot Lamp</button>
+        <button class="btn-ghost" onclick="changeWifi()" id="signpost-change-wifi-btn">Change Wi-Fi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       Firmware Download progress (STA interface only)
+  ================================================================ -->
+  <div id="step-download" class="step">
+    <h1>Downloading Firmware</h1>
+
+    <div class="progress-wrap"><div class="progress-bar" id="dl-progress"></div></div>
+    <div class="dl-stats">
+      <span id="dl-pct">0%</span>
+      <span id="dl-size">0 / 0 KB</span>
+    </div>
+    <p class="muted center" id="dl-status-text" style="margin-top:16px;">Connecting&hellip;</p>
+
+    <div id="dl-slow-warning" style="display:none; margin-top:18px;">
+      <div class="banner warn show">
+        Download is slower than expected. Move your lamp closer to your Wi&#8209;Fi router to speed up. If you unplug the lamp, it will continue downloading when you plug it back in.
+      </div>
+    </div>
+
+    <div id="dl-cancel-wrap" style="margin-top:18px; text-align:center;">
+      <button class="btn-ghost" onclick="cancelDownload()" id="dl-cancel-btn">Cancel</button>
+    </div>
+
+    <div id="dl-error" style="display:none; margin-top:18px;">
+      <div class="banner error show" id="dl-error-msg">Download failed.</div>
+      <button onclick="retryDownload()">Retry</button>
+      <button class="btn-ghost" onclick="showStep('step-proto')">Back</button>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       Step 5 — Connecting
+  ================================================================ -->
+  <div id="step-finish" class="step">
+    <div id="finish-state-testing">
+      <div class="loader"></div>
+      <h1 class="center">Connecting&hellip;</h1>
+      <p class="muted center">Validating Wi-Fi credentials.</p>
+      <p class="muted center">Please wait.</p>
+    </div>
+    
+    <div id="finish-state-success" style="display:none; text-align:center;">
+      <div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+      <h1>Success</h1>
+      <p class="muted">
+        The lamp has connected to your network.
+      </p>
+
+      <!-- Custom Wi-Fi from the AP: the reboot tears this portal down, so the
+           lamp's address must be shown (and copyable) BEFORE the reboot —
+           same pattern as the download-path preparation screen. -->
+      <div id="success-ip-block" class="info-card" style="display:none;">
+        <p class="card-title">After the reboot:</p>
+        <ol>
+          <li id="success-hint" style="display:none;"></li>
+          <li>Switch back to your Wi&#8209;Fi network</li>
+          <li>Open your browser and go to:
+            <span class="url" id="success-url" data-slot>http://0.0.0.0</span>
+          </li>
+        </ol>
+        <button onclick="copyUrl('success-url','success-copy-btn')" id="success-copy-btn">Copy Link</button>
+      </div>
+
+      <p class="muted">Click reboot to start using your lamp.</p>
+      <button onclick="rebootLamp()" id="reboot-btn">Reboot Lamp</button>
+    </div>
+
+    <!-- From your home network: the page is about to lose the lamp for a moment. -->
+    <div id="finish-state-rebooting" style="display:none; text-align:center;">
+      <div class="loader"></div>
+      <h1 class="center">Rebooting&hellip;</h1>
+      <p class="muted center">Your lamp is almost ready.</p>
+      <p class="muted center">Please wait about 15 seconds, then refresh this page.</p>
+      <button onclick="location.reload()" style="margin-top:20px;">Refresh</button>
+    </div>
+
+    <!-- From the lamp's own network: this is the last thing the portal says. -->
+    <div id="finish-state-goodbye" style="display:none; text-align:center;">
+      <div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+      <h1 class="center">Setup Complete</h1>
+      <p class="muted center">Your lamp is now restarting.</p>
+      <div id="goodbye-card" class="info-card" style="display:none;">
+        <p class="card-title">Connect to your lamp:</p>
+        <ol>
+          <li id="goodbye-hint" style="display:none;"></li>
+          <li>Switch back to your Wi&#8209;Fi network</li>
+          <li>Open your browser and go to:
+            <span class="url" id="goodbye-url" data-slot>http://0.0.0.0</span>
+          </li>
+        </ol>
+        <button onclick="copyUrl('goodbye-url','goodbye-copy-btn')" id="goodbye-copy-btn">Copy Link</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================
+       Step 5 — Zigbee Setup
+  ================================================================ -->
+  <div id="step-zigbee" class="step">
+    <div id="zigbee-state-setup">
+    <h1>Zigbee Setup</h1>
+    <p class="subtitle">No Wi-Fi needed. Your lamp will join your Zigbee network.</p>
+
+    <div class="info-card">
+      <p class="card-title">Before you continue:</p>
+      <ol class="muted" style="margin:0; padding-left:20px; line-height:1.6;">
+        <li>Open your Zigbee hub (Home Assistant ZHA, Zigbee2MQTT, etc.).</li>
+        <li>Put it in pairing mode.</li>
+        <li>Tap the button below.</li>
+      </ol>
+    </div>
+
+    <button id="zigbee-start-btn" onclick="provisionZigbee()">Start Zigbee Pairing</button>
+    <button class="btn-ghost" onclick="showStep('step-proto')">Back</button>
+    </div>
+
+    <div id="zigbee-state-goodbye" style="display:none; text-align:center;">
+      <div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+      <h1 class="center">Setup Complete</h1>
+      <p class="muted center">Your lamp is now restarting in Zigbee mode. You still need to pair it with your hub.</p>
+      <p class="muted center">You can safely close this window.</p>
+    </div>
+  </div>
+
+
+
+  <!-- ================================================================
+       Footer — build version (BUG-5)
+       Populated from the /api/status fetch the page already makes;
+       hidden until the version is known so it never shows a placeholder.
+  ================================================================ -->
+  <p id="fw-version" style="text-align:center; font-size:0.75rem;
+     color:var(--dim); margin-top:auto; padding-top:28px; visibility:hidden;
+     user-select:text;">&nbsp;</p>
+
+</div><!-- .container -->
+
+<!-- The page's pop-up: showAlert() fills it; OK or Escape closes it. -->
+<div class="dlg" id="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-text" hidden>
+  <div class="dlg-box">
+    <div class="dlg-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5.5v8.5M12 18.5h.01"/></svg></div>
+    <p id="dlg-text"></p>
+    <button id="dlg-ok" onclick="closeAlert()">OK</button>
+  </div>
+</div>
+
+<script>
+
+  /* Cards and network rows are divs with click handlers: Enter and Space press them too. */
+  document.addEventListener("keydown", function(e) {
+    var t = e.target;
+    if ((e.key === "Enter" || e.key === " ") && t.matches && t.matches(".proto-card, .network-item")) {
+      e.preventDefault();
+      t.click();
+    }
+  });
+
+  /* The page's own pop-up. Unlike the browser's alert() it doesn't stop the
+   * script, so callers must not rely on code after it waiting for OK. */
+  function showAlert(text) {
+    document.getElementById("dlg-text").textContent = text;
+    document.getElementById("dlg").hidden = false;
+    /* inert keeps Tab and taps inside the dialog while it is open. */
+    document.querySelector(".container").inert = true;
+    document.addEventListener("keydown", alertKey);
+    document.getElementById("dlg-ok").focus();
+  }
+  function closeAlert() {
+    document.getElementById("dlg").hidden = true;
+    document.querySelector(".container").inert = false;
+    document.removeEventListener("keydown", alertKey);
+  }
+  function alertKey(event) {
+    if (event.key === "Escape") closeAlert();
+  }
+  var selectedSsid  = "";
+  var selectedRssi  = 0;
+  var selectedProto = "custom-wifi";
+  var selectedEnclosure = "pla";
+  var enclosureBackStep = "step-pass";
+  /* BUG-240: in the already-installed flow the enclosure question follows a
+   * successful connection, so track both halves of that ordering. */
+  var provisionOk = false;
+  var enclosureChosen = false;
+  var slotData = null;
+  var needsDownload = false;
+  var dlPollInterval = null;
+  var staIp = "0.0.0.0";
+
+  /* BUG-442: customer text is one whole sentence with named values, so a translator can reorder
+   * them. check_string_composition.py refuses anything else on its way to the screen. */
+  function msg(text, values) {
+    return text.replace(/\{(\w+)\}/g, function(whole, name) { return values[name]; });
+  }
+
+  function lampUrl() {
+    return msg('http://{ip}', { ip: staIp });
+  }
+
+  /* BUG-346: the device answers every 4xx/5xx with the reason as its body
+   * ("Wi-Fi not connected. Call /api/wifi/connect first.", "Could not
+   * connect to Wi-Fi network (reason 15)"). Alerts used to drop it and say
+   * "Please try again" for faults a retry cannot fix. Plain text, tags
+   * stripped, capped. */
+  function serverReason(xhr) {
+    var t = (xhr && xhr.responseText) ? String(xhr.responseText) : "";
+    t = t.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    if (t.length > 160) t = t.slice(0, 157) + "\u2026";
+    return t;
+  }
+  /* What the lamp sends stays its own English (D2): shown as a value inside the page's sentence.
+   * The page holds the words, so each failure is two whole sentences. */
+  function downloadStartFailure(xhr) {
+    var reason = serverReason(xhr);
+    return reason ? msg("Failed to start download ({status}): {reason}", { status: xhr.status, reason: reason })
+                  : msg("Failed to start download ({status}). Please try again.", { status: xhr.status });
+  }
+  function setupFailure(xhr) {
+    var reason = serverReason(xhr);
+    return reason ? msg("Setup failed ({status}): {reason}", { status: xhr.status, reason: reason })
+                  : msg("Setup failed ({status}). Please try again.", { status: xhr.status });
+  }
+  function provisioningFailure(xhr) {
+    var reason = serverReason(xhr);
+    return reason ? msg("Provisioning failed ({status}): {reason}", { status: xhr.status, reason: reason })
+                  : msg("Provisioning failed ({status}). Please try again.", { status: xhr.status });
+  }
+  function rebootFailure(xhr) {
+    var reason = serverReason(xhr);
+    return reason ? msg("Reboot failed ({status}): {reason}", { status: xhr.status, reason: reason })
+                  : msg("Reboot failed ({status}). Please try again.", { status: xhr.status });
+  }
+  function downloadFailure(detail) {
+    return detail ? msg("Download failed: {detail}", { detail: detail }) : "Download failed.";
+  }
+  /* BUG-234: fallback only — the captive-portal assistant opens this page
+   * under a DNS-hijacked hostname (captive.apple.com, ...), so the real
+   * context comes from /api/status's is_ap field once a response arrives. */
+  var isApContext = (window.location.hostname === '192.168.4.1');
+
+  /* Load slot data, check download status, and connection error status on page load. */
+  (function init() {
+    var statusData = null;
+    var dlStatusData = null;
+    var initReady = 0;
+
+    function checkInitComplete() {
+      initReady++;
+      if (initReady < 3) return;
+
+      /* Capture STA IP from status for signpost screens */
+      if (statusData && statusData.sta_ip && statusData.sta_ip !== '0.0.0.0') {
+        staIp = statusData.sta_ip;
+      }
+
+      /* ---- AP context: signpost or setup wizard ---- */
+      if (isApContext) {
+        /* Download active? Show signpost */
+        if ((dlStatusData && (dlStatusData.state === 'downloading' ||
+            dlStatusData.state === 'connecting' || dlStatusData.state === 'verifying')) ||
+            (statusData && statusData.dl_pending === 1)) {
+          showSignpost('downloading');
+          return;
+        }
+        /* BUG-380: credentials are being tested right now (the captive
+         * sheet reloads when the AP hops channel) — pick the wait back up. */
+        if (statusData && statusData.validating === 1) {
+          if (statusData.protocol) selectedProto = statusData.protocol;
+          setFinishState('finish-state-testing');
+          startStatusPolling();
+          return;
+        }
+        /* Provisioned, in its slot, and the network accepted the lamp
+         * (conn_error 2)? Offer to finish. provisioned alone is not enough:
+         * it is written before validation has a verdict (BUG-380). */
+        if (statusData && statusData.provisioned === 1 &&
+            statusData.dl_pending === 0 && statusData.protocol &&
+            statusData.conn_error === 2) {
+          if (firmwareInSlot(statusData.protocol)) {
+            selectedProto = statusData.protocol;
+            showSignpost('complete');
+            return;
+          }
+        }
+        /* Otherwise: show firmware selection (fresh start) */
+        showDefaultStep();
+        return;
+      }
+
+      /* ---- STA context: interactive screens ---- */
+      /* 1. Active download? Show progress */
+      if (dlStatusData && (dlStatusData.state === 'downloading' ||
+          dlStatusData.state === 'connecting' || dlStatusData.state === 'verifying')) {
+        if (statusData && statusData.protocol) selectedProto = statusData.protocol;
+        showStep('step-download');
+        pollDownloadStatus(2000);
+        return;
+      }
+      /* 2. Download just finished? Show completion */
+      if (dlStatusData && dlStatusData.state === 'complete') {
+        if (statusData && statusData.protocol) selectedProto = statusData.protocol;
+        onDownloadComplete();
+        return;
+      }
+      /* 3. Provisioned + done + in slot? Show reboot */
+      if (statusData && statusData.provisioned === 1 &&
+          statusData.dl_pending === 0 && statusData.protocol) {
+        if (firmwareInSlot(statusData.protocol)) {
+          selectedProto = statusData.protocol;
+          onDownloadComplete();
+          return;
+        }
+      }
+      /* 3b. Download failed before or during transfer, intent still
+       *     pending? Show the reason and Retry — never the protocol
+       *     chooser with a stale error behind it (BUG-346). */
+      if (dlStatusData && dlStatusData.state === 'error' &&
+          statusData && statusData.dl_pending === 1) {
+        if (statusData.protocol) selectedProto = statusData.protocol;
+        showStep('step-download');
+        document.getElementById('dl-cancel-wrap').style.display = 'none';
+        showDlError(downloadFailure(dlStatusData.error));
+        return;
+      }
+      /* 4. dl_pending=1 but download not yet active? Recovery in progress.
+       *    Signal the device to start immediately — the heavy HTML is
+       *    already loaded so flash is free for the download task. */
+      if (statusData && statusData.dl_pending === 1) {
+        if (statusData.protocol) selectedProto = statusData.protocol;
+        showStep('step-download');
+        document.getElementById('dl-status-text').innerText = 'Resuming\u2026';
+        pollDownloadStatus(3000);
+        var resumeXhr = new XMLHttpRequest();
+        resumeXhr.open('POST', '/api/download/resume', true);
+        resumeXhr.send();
+        return;
+      }
+      /* Otherwise: show firmware selection */
+      showDefaultStep();
+    }
+
+    /* BUG-388: no step shows until routed, but a slow answer (15 s timeouts
+     * above) must not leave a blank page. */
+    function showDefaultStep() {
+      if (!document.querySelector('.step.active')) showStep('step-proto');
+    }
+    setTimeout(showDefaultStep, 5000);
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', '/api/status', true);
+    xhr.timeout = 15000; /* as /api/download/status below */
+    xhr.onload = function() {
+      try {
+        statusData = JSON.parse(xhr.responseText);
+        if (statusData.is_ap !== undefined) isApContext = (statusData.is_ap === 1);
+        if (statusData.conn_error === 1) {
+    document.getElementById('error-banner').classList.add('show');
+    fetch('/api/status/ack', { method: 'POST' }).catch(function() {});
+}
+        /* BUG-5: surface the build version (FIRMWARE_VERSION, injected at
+           build time and reported by /api/status) in the page footer. */
+        if (statusData.firmware_version) {
+          var fwv = document.getElementById('fw-version');
+          fwv.innerText = msg('Firmware {version}', { version: statusData.firmware_version });
+          fwv.style.visibility = 'visible';
+        }
+        /* BUG-322: test-API builds report debug:true here; production
+           builds omit the field. There is no /api/debug/info endpoint. */
+        if (statusData.debug === true) {
+          document.getElementById('debug-banner').style.display = 'block';
+        }
+      } catch(e) {}
+      checkInitComplete();
+    };
+    xhr.onerror = xhr.ontimeout = function() { checkInitComplete(); };
+    xhr.send();
+
+    var xhr2 = new XMLHttpRequest();
+    xhr2.open('GET', '/api/slots', true);
+    xhr2.timeout = 15000;
+    xhr2.onload = function() {
+      try {
+        slotData = JSON.parse(xhr2.responseText);
+        updateBadges();
+      } catch(e) {}
+      checkInitComplete();
+    };
+    xhr2.onerror = xhr2.ontimeout = function() { checkInitComplete(); };
+    xhr2.send();
+
+    /* Check download status */
+    var xhr4 = new XMLHttpRequest();
+    xhr4.open('GET', '/api/download/status', true);
+    xhr4.timeout = 15000; /* Generous: download flash-writes starve the CPU */
+    xhr4.onload = function() {
+      try { dlStatusData = JSON.parse(xhr4.responseText); } catch(e) {}
+      checkInitComplete();
+    };
+    xhr4.onerror = xhr4.ontimeout = function() { checkInitComplete(); };
+    xhr4.send();
+  })();
+
+  function updateBadges() {
+    if (!slotData) return;
+    var map = {
+      'custom-wifi': 'badge-wifi',
+      'esphome': 'badge-esphome',
+      'zigbee': 'badge-zigbee'
+    };
+    for (var fw in map) {
+      var el = document.getElementById(map[fw]);
+      if (!el) continue;
+      /* BUG-239: badges render hidden and stateless; reveal only once the
+       * real slot state is known so the UI never visibly jumps. Firmware
+       * already on the lamp shows no badge at all (BUG-442). */
+      if (firmwareInSlot(fw)) {
+        el.style.visibility = "hidden";
+      } else {
+        el.className = "slot-badge download";
+        el.innerText = "Download";
+        el.style.visibility = "visible";
+      }
+    }
+  }
+
+  function firmwareInSlot(fw) {
+    if (!slotData) return false;
+    if (slotData.ota0 && slotData.ota0.valid && slotData.ota0.name === fw) return true;
+    if (slotData.ota1 && slotData.ota1.valid && slotData.ota1.name === fw) return true;
+    return false;
+  }
+
+  function showStep(id) {
+    var steps = document.querySelectorAll(".step");
+    for (var i = 0; i < steps.length; i++) steps[i].classList.remove("active");
+    document.getElementById(id).classList.add("active");
+    /* Motion 3: the rail fills as setup moves forward. */
+    var rail = document.getElementById("rail");
+    if (rail) rail.style.width = ({ "step-proto": 12, "step-scan": 25, "step-pass": 37, "step-enclosure": 50, "step-zigbee": 80,
+      "step-prepare": 62, "step-download-started": 75, "step-signpost": 75, "step-download": 87, "step-finish": 100 }[id] || 12) + "%";
+  }
+
+  /* BUG-84: the cards stay dimmed and inactive until the box is checked. */
+  function termsChecked() { return document.getElementById('terms-check').checked; }
+  function updateTerms() {
+    var cards = document.querySelectorAll('#step-proto .proto-card');
+    for (var i = 0; i < cards.length; i++) cards[i].classList.toggle('disabled', !termsChecked());
+  }
+  /* Never pre-checked, even when a browser restores the form on reload or Back. */
+  window.addEventListener('pageshow', function() {
+    document.getElementById('terms-check').checked = false;
+    updateTerms();
+  });
+
+  function selectProto(proto) {
+    if (!termsChecked()) return;
+    selectedProto = proto;
+    needsDownload = !firmwareInSlot(proto);
+
+    if (staIp && staIp !== '0.0.0.0') {
+      /* STA already connected (debug mode or re-provisioning) —
+       * always ask enclosure first; selectEnclosure() handles routing. */
+      enclosureBackStep = 'step-proto';
+      showEnclosureStep();
+      return;
+    }
+
+    if (proto === 'zigbee' && !needsDownload) {
+      enclosureBackStep = 'step-proto';
+      showEnclosureStep();
+    } else if (proto === 'zigbee' && needsDownload) {
+      /* Zigbee needs download — get Wi-Fi creds first */
+      showStep('step-scan');
+      startScan();
+    } else {
+      startScan();
+    }
+  }
+
+  /* Every route into the enclosure step goes through here. Its note is one
+   * fixed sentence for every protocol, and promises nothing about changing the
+   * choice later (BUG-442). */
+  function showEnclosureStep() {
+    showStep('step-enclosure');
+  }
+
+  function selectEnclosure(type) {
+    selectedEnclosure = type;
+    enclosureChosen = true;
+    if (selectedProto === 'zigbee' && !needsDownload) {
+      document.getElementById('zigbee-state-setup').style.display = 'block';
+      document.getElementById('zigbee-state-goodbye').style.display = 'none';
+      showStep('step-zigbee');
+    } else if (needsDownload) {
+      /* Download path: enclosure selection happens before download starts */
+      showStep('step-prepare');
+      document.getElementById('prepare-url').innerText = lampUrl();
+    } else if (provisionOk) {
+      /* BUG-240: the lamp is already connected — persist the choice made
+       * after validation (provisioning committed the default), then finish
+       * once it is saved (SP-14). */
+      showRebootScreen();
+      var rBtn = document.getElementById('reboot-btn');
+      rBtn.disabled = true;
+      saveEnclosure(type, false, function(ok) {
+        if (ok) { rBtn.disabled = false; return; }
+        showAlert('Failed to save lamp material setting. Please try again.');
+        showEnclosureAfterConnect();
+      });
+    } else {
+      doProvision();
+    }
+  }
+
+  function saveEnclosure(type, isRetry, done) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/enclosure', true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.timeout = 5000;
+    function fail() {
+      if (!isRetry) setTimeout(function() { saveEnclosure(type, true, done); }, 1000);
+      else if (done) done(false);
+    }
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) { if (done) done(true); } else fail();
+    };
+    xhr.onerror = xhr.ontimeout = fail;
+    xhr.send(JSON.stringify({ enclosure: type }));
+  }
+
+  function showEnclosureAfterConnect() {
+    /* BUG-240: connection validated — the wizard's one remaining question.
+     * No Back here: the credentials are already committed. */
+    document.getElementById('enclosure-back-btn').style.display = 'none';
+    showEnclosureStep();
+  }
+
+  function startScan() {
+    showStep("step-scan");
+    document.getElementById("scan-loader").style.display = "block";
+    document.getElementById("network-list-container").style.display = "none";
+    document.getElementById("rescan-btn").style.display = "none";
+    document.getElementById("scan-message").style.display = "none";
+
+    /* The Scan Again button below stays, so a retry is one tap from all three. */
+    function showScanMessage(text) {
+      var message = document.getElementById("scan-message");
+      message.innerText = text;
+      message.style.display = "block";
+    }
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", "/api/wifi/scan", true);
+    xhr.timeout = 8000;
+    xhr.onload = function() {
+      var container = document.getElementById("network-list-container");
+      container.innerHTML = "";
+      try {
+        var data = JSON.parse(xhr.responseText);
+        if (data.networks && data.networks.length > 0) {
+          for (var i = 0; i < data.networks.length; i++) {
+            (function(net) {
+              var bars = net.rssi > -55 ? "\u2582\u2584\u2586\u2588" :
+                         net.rssi > -70 ? "\u2582\u2584\u2586" : "\u2582\u2584";
+              var item = document.createElement("div");
+              item.className = "network-item";
+              item.tabIndex = 0;
+              item.setAttribute("role", "button");
+              item.addEventListener("click", function() {
+                selectNetwork(net.ssid, net.rssi);
+              });
+              var ssidEl = document.createElement("div");
+              ssidEl.className = "ssid";
+              ssidEl.textContent = msg("{ssid}", { ssid: net.ssid });
+              var rssiEl = document.createElement("div");
+              rssiEl.className = "rssi";
+              rssiEl.textContent = msg("{bars} {rssi} dBm", { bars: bars, rssi: net.rssi });
+              item.appendChild(ssidEl);
+              item.appendChild(rssiEl);
+              container.appendChild(item);
+            })(data.networks[i]);
+          }
+        } else {
+          showScanMessage("No Wi-Fi networks found.");
+        }
+      } catch(e) {
+        showScanMessage("Scan failed.");
+      }
+      document.getElementById("scan-loader").style.display = "none";
+      container.style.display = "block";
+      document.getElementById("rescan-btn").style.display = "block";
+    };
+    xhr.onerror = xhr.ontimeout = function() {
+      document.getElementById("network-list-container").innerHTML = "";
+      showScanMessage("Connection error.");
+      document.getElementById("scan-loader").style.display = "none";
+      document.getElementById("network-list-container").style.display = "block";
+      document.getElementById("rescan-btn").style.display = "block";
+    };
+    xhr.send();
+  }
+
+  function selectNetwork(ssid, rssi) {
+    selectedSsid = ssid;
+    selectedRssi = rssi || 0;
+    document.getElementById("selected-network-label").textContent = msg("{ssid}", { ssid: ssid });
+    document.getElementById("wifi-pass").value = "";
+    showStep("step-pass");
+    setTimeout(function() { document.getElementById("wifi-pass").focus(); }, 150);
+  }
+
+  /* ---- Download flow ---- */
+
+  function startDownload() {
+    var btn = document.getElementById('start-dl-btn');
+    btn.disabled = true;
+    btn.innerText = 'Starting\u2026';
+
+    var payload = JSON.stringify({ firmware: selectedProto, enclosure: selectedEnclosure });
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/download/start', true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.timeout = 20000; /* Wait for manifest fetch to complete on ESP32 */
+    
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        btn.disabled = false;
+        btn.innerText = 'Start Download';
+        if (!isApContext) {
+          /* Retry from the STA-side page (BUG-346): the user is already
+           * where the progress lives, so poll here instead of sending
+           * them to a handoff page for an address they are on. */
+          resetDlUi();
+          showStep('step-download');
+          pollDownloadStatus(2000);
+          return;
+        }
+        /* Set URLs on the static page */
+        document.getElementById('started-url').innerText = lampUrl();
+
+        /* Show the STATIC 'download started' page only AFTER the device confirms */
+        showStep('step-download-started');
+        setPlatformHint('started-hint');
+      } else {
+        showAlert(downloadStartFailure(xhr));
+        btn.disabled = false;
+        btn.innerText = 'Start Download';
+      }
+    };
+    
+    xhr.onerror = xhr.ontimeout = function() {
+      showAlert("Network error while starting download. Please try again.");
+      btn.disabled = false;
+      btn.innerText = 'Start Download';
+    };
+    
+    xhr.send(payload);
+  }
+
+  function pollDownloadStatus(intervalMs) {
+    if (dlPollInterval) clearInterval(dlPollInterval);
+    var interval = intervalMs || 2000;
+    var dlSamples = [];          /* Rolling window: [{time, bytes}, ...] */
+    var slowVisible = false;
+    var SLOW_THRESH = 20 * 1024; /* Show warning below 20 KB/s */
+    var OK_THRESH = 50 * 1024;   /* Hide warning above 50 KB/s (hysteresis) */
+    var WINDOW_SEC = 10;         /* Measure speed over last 10 seconds */
+    var MIN_ELAPSED = 6;         /* Don't judge speed until 6s in */
+
+    /* BUG-346: "idle" is legitimate only briefly — the device answers
+     * /api/download/start before its task fetches the manifest (three
+     * 10 s attempts, behind an STA reconnect on the boot-recovery path).
+     * Every known failure now publishes state "error" long before this
+     * deadline; it is the last resort for one that does not. */
+    var IDLE_DEADLINE_MS = 60000;
+    var idleSince = null;
+
+    var isPolling = false;
+    dlPollInterval = setInterval(function() {
+      if (isPolling) return;
+      isPolling = true;
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/download/status", true);
+      xhr.timeout = 12000;
+      xhr.onload = function() {
+        isPolling = false;
+        try {
+          var s = JSON.parse(xhr.responseText);
+          if (s.state === "idle") {
+            if (idleSince === null) idleSince = Date.now();
+          } else {
+            idleSince = null;
+          }
+          var pct = Math.round(s.progress || 0);
+          document.getElementById("dl-progress").style.width = pct + "%";
+          document.getElementById("dl-pct").innerText = msg("{pct}%", { pct: pct });
+          var dlKB = Math.round((s.downloaded || 0) / 1024);
+          var totKB = Math.round((s.total || 0) / 1024);
+          document.getElementById("dl-size").innerText = msg("{done} / {total} KB", { done: dlKB, total: totKB });
+
+          /* If we're on the STA interface (loaded via IP), ensure download step is visible */
+          var curStep = document.querySelector(".step.active");
+          if (curStep && curStep.id !== "step-download" && curStep.id !== "step-handoff" &&
+              (s.state === "downloading" || s.state === "connecting" || s.state === "verifying")) {
+            showStep("step-download");
+          }
+
+          /* Rolling speed check — continuously evaluate download throughput */
+          if (s.state === "downloading" || s.state === "connecting") {
+            var now = Date.now() / 1000;
+            dlSamples.push({ time: now, bytes: s.downloaded || 0 });
+
+            /* Trim samples older than the window */
+            var cutoff = now - WINDOW_SEC;
+            while (dlSamples.length > 1 && dlSamples[0].time < cutoff) {
+              dlSamples.shift();
+            }
+
+            /* Compute rolling speed if we have enough history */
+            if (s.elapsed && s.elapsed >= MIN_ELAPSED && dlSamples.length >= 2) {
+              var oldest = dlSamples[0];
+              var dt = now - oldest.time;
+              if (dt > 2) { /* Need at least 2s of samples */
+                var speed = (s.downloaded - oldest.bytes) / dt;
+                if (!slowVisible && speed < SLOW_THRESH) {
+                  document.getElementById("dl-slow-warning").style.display = "block";
+                  slowVisible = true;
+                } else if (slowVisible && speed > OK_THRESH) {
+                  document.getElementById("dl-slow-warning").style.display = "none";
+                  slowVisible = false;
+                }
+              }
+            }
+          }
+
+          if (s.state === "connecting") {
+            document.getElementById("dl-status-text").innerText = "Connecting\u2026";
+          } else if (s.state === "downloading") {
+            /* The cause stays in the status reply and the event log (BUG-344). */
+            document.getElementById("dl-status-text").innerText =
+              s.retries > 0 ? msg("Downloading\u2026 (retry {n})", { n: s.retries }) : "Downloading\u2026";
+          } else if (s.state === "verifying") {
+            document.getElementById("dl-status-text").innerText = "Verifying\u2026";
+          } else if (s.state === "complete") {
+            clearInterval(dlPollInterval);
+            document.getElementById("dl-status-text").innerText = "Download complete";
+            document.getElementById("dl-progress").style.width = "100%";
+            document.getElementById("dl-pct").innerText = "100%";
+            document.getElementById("dl-slow-warning").style.display = "none";
+            document.getElementById("dl-cancel-wrap").style.display = "none";
+            setTimeout(onDownloadComplete, 800);
+          } else if (s.state === "error") {
+            clearInterval(dlPollInterval);
+            document.getElementById("dl-cancel-wrap").style.display = "none";
+            showDlError(downloadFailure(s.error));
+          } else if (s.state === "idle") {
+            if (Date.now() - idleSince > IDLE_DEADLINE_MS) {
+              clearInterval(dlPollInterval);
+              document.getElementById("dl-cancel-wrap").style.display = "none";
+              showDlError("The download did not start. Please try again.");
+            } else {
+              document.getElementById("dl-status-text").innerText =
+                "Waiting\u2026";
+            }
+          }
+        } catch(e) {}
+      };
+      xhr.onerror = xhr.ontimeout = function() {
+        isPolling = false;
+      };
+      xhr.send();
+    }, interval);
+  }
+
+  function onDownloadComplete() {
+    showRebootScreen();
+  }
+
+  /* step-finish shows one of its four states, whichever way it was reached. */
+  function setFinishState(id) {
+    var states = ['finish-state-testing', 'finish-state-success', 'finish-state-rebooting', 'finish-state-goodbye'];
+    for (var i = 0; i < states.length; i++) {
+      document.getElementById(states[i]).style.display = states[i] === id ? 'block' : 'none';
+    }
+    showStep('step-finish');
+  }
+
+  function showRebootScreen() {
+    setFinishState('finish-state-success');
+
+    /* On the AP, this screen is the last chance to hand the user the lamp's
+     * address — the reboot tears the portal down. Only custom-wifi has a web
+     * UI at that address, and only a real STA IP is worth showing. */
+    var ipBlock = document.getElementById('success-ip-block');
+    if (selectedProto === 'custom-wifi' && isApContext && staIp && staIp !== '0.0.0.0') {
+      document.getElementById('success-url').innerText = lampUrl();
+      setPlatformHint('success-hint');
+      ipBlock.style.display = 'block';
+    } else {
+      ipBlock.style.display = 'none';
+    }
+
+    document.getElementById('reboot-btn').disabled = false;
+  }
+
+  function showDlError(text) {
+    if (dlPollInterval) clearInterval(dlPollInterval);
+    document.getElementById("dl-error").style.display = "block";
+    document.getElementById("dl-error-msg").innerText = text;
+    document.getElementById("dl-status-text").innerText = "";
+  }
+
+  function cancelDownload() {
+    var btn = document.getElementById("dl-cancel-btn");
+    btn.disabled = true;
+    btn.innerText = "Canceling\u2026";
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/download/cancel", true);
+    xhr.onload = function() {
+      clearInterval(dlPollInterval);
+      showStep("step-proto");
+      resetDlUi();
+      btn.disabled = false;
+      btn.innerText = "Cancel";
+    };
+    xhr.send();
+  }
+
+  /* Reset the progress step for the next attempt (cancel, retry). */
+  function resetDlUi() {
+    document.getElementById("dl-progress").style.width = "0%";
+    document.getElementById("dl-pct").innerText = "0%";
+    document.getElementById("dl-size").innerText = "0 / 0 KB";
+    document.getElementById("dl-status-text").innerText = "Connecting\u2026";
+    document.getElementById("dl-slow-warning").style.display = "none";
+    document.getElementById("dl-cancel-wrap").style.display = "block";
+    document.getElementById("dl-error").style.display = "none";
+  }
+
+  function retryDownload() {
+    startDownload();
+  }
+
+  function copyHandoffUrl() { copyUrl('started-url', 'started-copy-btn'); }
+
+  function fallbackCopy(text, btn) {
+    var orig = btn.innerText;
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      btn.innerText = "Copied";
+      setTimeout(function() { btn.innerText = orig; }, 2000);
+    } catch(e) {
+      btn.innerText = "Copy failed";
+      setTimeout(function() { btn.innerText = orig; }, 2000);
+    }
+    document.body.removeChild(ta);
+  }
+
+  /* Populate platform hints for all screens that have them */
+  function setPlatformHint(hintId) {
+    var ua = navigator.userAgent || '';
+    var hint = document.getElementById(hintId);
+    if (!hint) return;
+    if (/iPhone|iPad|iPod|Android/i.test(ua)) {
+      hint.innerText = 'Close this popup.';
+      hint.style.display = 'list-item';
+    }
+  }
+  /* Set hints on initial page load for prepare screen */
+  setPlatformHint('prepare-hint');
+
+  function showSignpost(mode) {
+    var hasIp = staIp && staIp !== '0.0.0.0';
+    document.getElementById('signpost-url').innerText = lampUrl();
+    document.getElementById('signpost-actions').style.display =
+      (mode === 'complete') ? 'block' : 'none';
+    if (mode === 'downloading') {
+      document.getElementById('signpost-url-title').innerText = 'Continue setup at:';
+      document.getElementById('signpost-url-block').style.display = 'block';
+      document.getElementById('signpost-icon-downloading').style.display = 'block';
+      document.getElementById('signpost-icon-complete').style.display = 'none';
+      document.getElementById('signpost-title').innerText = 'Download Started';
+      document.getElementById('signpost-message').innerText =
+        'Your lamp is downloading firmware. Switch to your Wi\u2011Fi to monitor progress.';
+    } else {
+      document.getElementById('signpost-icon-downloading').style.display = 'none';
+      document.getElementById('signpost-icon-complete').style.display = 'block';
+      document.getElementById('signpost-title').innerText = 'Almost Done';
+      document.getElementById('signpost-message').innerText =
+        'Your lamp is set up for your Wi\u2011Fi. Reboot it to finish.';
+      /* Only custom-wifi has a page at that address after the reboot. */
+      document.getElementById('signpost-url-title').innerText =
+        'After the reboot, your lamp is at:';
+      document.getElementById('signpost-url-block').style.display =
+        (selectedProto === 'custom-wifi' && hasIp) ? 'block' : 'none';
+      document.getElementById('signpost-reboot-btn').disabled = false;
+    }
+    showStep('step-signpost');
+  }
+
+  /* BUG-378: back into the wizard from a provisioned lamp. staIp must go:
+   * selectProto() reads a station address as "already connected" and would
+   * skip the network scan. */
+  function changeWifi() {
+    staIp = '0.0.0.0';
+    provisionOk = false;
+    enclosureChosen = false;
+    showStep('step-proto');
+  }
+
+  function copyUrl(spanId, btnId) {
+    var url = document.getElementById(spanId).innerText;
+    var btn = document.getElementById(btnId);
+    var orig = btn.innerText;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function() {
+        btn.innerText = 'Copied';
+        setTimeout(function() { btn.innerText = orig; }, 2000);
+      }, function() { fallbackCopy(url, btn); });
+    } else {
+      fallbackCopy(url, btn);
+    }
+  }
+
+  /* ---- Status polling ---- */
+  var pollInterval = null;
+  var pollErrors = 0;
+
+  /* SP-13: give up after 15 idle answers or 30 missed polls. */
+  function stopPolling(reason) {
+    clearInterval(pollInterval);
+    if (!selectedSsid) {
+      document.getElementById('error-banner').classList.add('show');
+      showStep('step-proto');
+      return;
+    }
+    showPassError();
+    var r = document.getElementById('pass-error-reason');
+    r.innerText = reason;
+    r.style.display = 'block';
+  }
+
+  function startStatusPolling() {
+    if (pollInterval) clearInterval(pollInterval);
+    pollErrors = 0;
+    var idle = 0;
+    function lost() {
+      if (++pollErrors >= 30) stopPolling('Lost connection to the lamp. Reconnect to its Wi-Fi network and try again.');
+    }
+    pollInterval = setInterval(function() {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", "/api/status", true);
+      xhr.timeout = 2500;
+      xhr.onload = function() {
+        if (xhr.status === 200) {
+          pollErrors = 0;
+          try {
+            var data = JSON.parse(xhr.responseText);
+            if (data.sta_ip) staIp = data.sta_ip;
+            if (data.is_ap !== undefined) isApContext = (data.is_ap === 1);
+
+            if (data.conn_error === 1) {
+              clearInterval(pollInterval);
+              fetch('/api/status/ack', { method: 'POST' }).catch(function() {});
+              if (!selectedSsid) {
+                /* Resumed after a reload (BUG-380): there is no network
+                 * selection to return to. Start over, with the banner that
+                 * lives on the first step. */
+                document.getElementById('error-banner').classList.add('show');
+                showStep('step-proto');
+                return;
+              }
+              document.getElementById("pass-error-banner").style.display = "block";
+              showStep("step-pass");
+              var btn = document.getElementById("connect-btn");
+              btn.disabled = false;
+              btn.innerText = "Connect Lamp";
+            } else if (data.conn_error === 2) {
+              clearInterval(pollInterval);
+              provisionOk = true;
+              /* BUG-240: connection validated — ask the enclosure question
+               * now, unless it was already answered (debug/re-provision
+               * path, where STA was up before provisioning). */
+              if (enclosureChosen) {
+                showRebootScreen();
+              } else {
+                showEnclosureAfterConnect();
+              }
+            } else if (data.validating) {
+              idle = 0;
+            } else if (++idle >= 15) {
+              stopPolling('Connection check did not complete. Please try again.');
+            }
+          } catch(e) {}
+        } else lost();
+      };
+      xhr.onerror = xhr.ontimeout = lost;
+      xhr.send();
+    }, 2000);
+  }
+
+  /* The last screen, which replaces whatever step-finish was showing. A page
+   * on the home network gets a wait and a refresh; the lamp's own network is
+   * about to vanish, so custom-wifi hands over its address here. */
+  function renderGoodbye() {
+    if (!isApContext) {
+      setFinishState('finish-state-rebooting');
+      return;
+    }
+    setFinishState('finish-state-goodbye');
+    var withAddress = selectedProto === 'custom-wifi' && staIp && staIp !== '0.0.0.0';
+    document.getElementById('goodbye-card').style.display = withAddress ? 'block' : 'none';
+    if (withAddress) {
+      document.getElementById('goodbye-url').innerText = lampUrl();
+      setPlatformHint('goodbye-hint');
+    }
+  }
+
+  function rebootLamp(fromBtn) {
+    var btn = fromBtn || document.getElementById("reboot-btn");
+    btn.disabled = true;
+    btn.innerText = "Rebooting\u2026";
+    
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/reboot", true);
+    xhr.timeout = 10000;
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        setTimeout(function() {
+          renderGoodbye();
+        }, 1500);
+      } else {
+        /* Server returned an error (e.g., corrupt firmware image) */
+        btn.disabled = false;
+        btn.innerText = "Reboot Lamp";
+        showAlert("Reboot failed: The firmware image may be invalid. Please try again.");
+        showStep("step-proto");
+      }
+    };
+    xhr.onerror = xhr.ontimeout = function() {
+      /* Network error during reboot is expected — device is restarting */
+      renderGoodbye();
+    };
+    xhr.send();
+  }
+
+  function provisionZigbee() {
+    var payload = JSON.stringify({
+      wifi_ssid: '',
+      wifi_pass: '',
+      protocol:  'zigbee',
+      enclosure: selectedEnclosure
+    });
+
+    function goodbye() {
+      showStep('step-zigbee');
+      document.getElementById('zigbee-state-setup').style.display = 'none';
+      document.getElementById('zigbee-state-goodbye').style.display = 'block';
+    }
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/provision', true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.timeout = 5000;
+    xhr.onload = function() {
+      if (xhr.status < 200 || xhr.status >= 300) {
+        showAlert(provisioningFailure(xhr));
+        return;
+      }
+      var rXhr = new XMLHttpRequest();
+      rXhr.open('POST', '/api/reboot', true);
+      rXhr.timeout = 10000;
+      rXhr.onload = function() {
+        if (rXhr.status >= 200 && rXhr.status < 300) setTimeout(goodbye, 500);
+        else showAlert(rebootFailure(rXhr));
+      };
+      rXhr.onerror = rXhr.ontimeout = goodbye;
+      rXhr.send();
+    };
+    xhr.onerror = xhr.ontimeout = function() {
+      showAlert('Provisioning failed. Please try again.');
+    };
+    xhr.send(payload);
+  }
+
+  /* Provision and proceed — called after download (if any) */
+  function doProvision() {
+    setFinishState("finish-state-testing");
+
+    var payload = JSON.stringify({
+      wifi_ssid: selectedSsid,
+      wifi_pass: document.getElementById("wifi-pass").value,
+      wifi_rssi: selectedRssi,
+      protocol:  selectedProto,
+      enclosure: selectedEnclosure
+    });
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/provision", true);
+    xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.timeout = 5000;
+    
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        startStatusPolling();
+      } else {
+        showAlert(setupFailure(xhr));
+        showStep("step-pass");
+        var btn = document.getElementById("connect-btn");
+        btn.disabled = false;
+        btn.innerText = "Connect Lamp";
+      }
+    };
+    
+    xhr.onerror = xhr.ontimeout = function() {
+      startStatusPolling();
+    };
+    
+    xhr.send(payload);
+  }
+
+  function submitCredentials() {
+    document.getElementById('pass-error-banner').style.display = 'none';
+    var btn = document.getElementById('connect-btn');
+    btn.disabled = true;
+    btn.innerText = 'Connecting\u2026';
+
+    if (needsDownload) {
+      /* Need to download: first connect STA via /api/wifi/connect,
+       * then show the preparation screen with the STA IP. */
+      var payload = JSON.stringify({
+        wifi_ssid: selectedSsid,
+        wifi_pass: document.getElementById('wifi-pass').value,
+        wifi_rssi: selectedRssi
+      });
+
+      var attempt = 0;
+      var maxAttempts = 3;
+
+      function tryConnect() {
+        attempt++;
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', '/api/wifi/connect', true);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.timeout = 35000;
+        xhr.onload = function() {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              var resp = JSON.parse(xhr.responseText);
+              staIp = resp.sta_ip || '0.0.0.0';
+              /* Show enclosure selection — selectEnclosure() will then
+               * route to step-prepare with the STA IP populated. */
+              enclosureBackStep = 'step-pass';
+              showEnclosureStep();
+            } catch(e) {
+              showPassError("Error: Unexpected reply from the lamp.");
+            }
+          } else {
+            /* 500 "Could not connect to Wi-Fi network (reason 15)" is a
+             * password problem; "Wi-Fi connection failed to start: …" is
+             * not, and retyping the password cannot fix it (BUG-346). */
+            var reason = serverReason(xhr);
+            showPassError(reason ? msg("Error: {reason}", { reason: reason }) : undefined);
+          }
+        };
+        xhr.onerror = xhr.ontimeout = function() {
+          if (attempt < maxAttempts) {
+            setTimeout(tryConnect, 2000);
+          } else {
+            showPassError("Error: No reply from the lamp.");
+          }
+        };
+        xhr.send(payload);
+      }
+      tryConnect();
+    } else {
+      /* Firmware already in slot — attempt the connection right away; the
+       * enclosure question follows a successful connect (BUG-240). */
+      doProvision();
+    }
+  }
+
+  function showPassError(reason) {
+    var r = document.getElementById('pass-error-reason');
+    if (reason) {
+      r.innerText = reason;
+      r.style.display = 'block';
+    } else {
+      r.style.display = 'none';
+    }
+    document.getElementById('pass-error-banner').style.display = 'block';
+    showStep('step-pass');
+    var btn = document.getElementById('connect-btn');
+    btn.disabled = false;
+    btn.innerText = 'Connect Lamp';
+  }
+
+</script>
+</body>
+</html>

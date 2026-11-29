@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Alurix Smart Lamp Kit — ESPHome TEST BUILD overlay (BUG-215)
+#
+# Bench-only. CI validates this file with `esphome config` but never compiles it,
+# and it is never published or flashed to a user's device — the ESPHome analogue
+# of sdkconfig.test for custom-wifi.
+#
+# What it adds on top of the production YAML:
+#   1. -DSMARTLAMP_TEST_API, which activates the lamp_thermal_mock.h seam.
+#   2. Two HA-callable services to drive that seam.
+#   3. A faster sensor cadence, because the throttle algorithm moves the cap
+#      +/-1% per sensor cycle (at the production 2s cadence a full recovery
+#      would take about 3.4 minutes).
+#   4. -DCONFIG_SMARTLAMP_TEST_API=1, which compiles the SHARED test hooks in
+#      (lamp_heap_monitor.c's pressure hooks, BUG-136), plus the services and
+#      marker entities that drive and read them.
+#   5. BUG-452: every status LED edge on serial (status_led_log_edges), and a
+#      test_drop_wifi service that takes the station down for EH-69.
+#
+# The node name is inherited from the base, so every entity ID and the
+# esphome.<prefix>_* service prefix match production exactly and the existing
+# EH acceptance tests run against this build unchanged.
+#
+# Build through build.sh, never a bare `esphome compile`: build.sh installs
+# the esp_adc CMakeLists the compile needs. From firmware/esphome:
+#   ./build.sh alurix-smart-lamp-kit.test.yaml
+
+packages:
+  base: !include alurix-smart-lamp-kit.yaml
+
+# 2s -> 1s so throttle dynamics are observable within a test's patience.
+# A top-level substitution overrides the package's own default.
+substitutions:
+  thermal_sample_interval: "1s"
+  # BUG-277: 6h -> 30s so the EH-OTA suite sees fixture manifest changes
+  # within a test's patience. The manifest URL itself is NOT set here — the
+  # bench IP varies per bench and per run, so deploy_test.py (and
+  # build_esphome_ota_images.sh) pass it at compile time:
+  #   esphome -s ota_manifest_url http://<bench-ip>:8919/esphome/manifest.json ...
+  # test_esphome_manifest_url.py fails this file if a URL ever lands in it.
+  ota_check_interval: "30s"
+  # BUG-452 (EH-69): every status LED edge on serial, with the device clock.
+  status_led_log_edges: "true"
+
+esphome:
+  platformio_options:
+    build_flags:
+      - -DSMARTLAMP_TEST_API
+      # BUG-136: the shared C sources this build compiles straight from the
+      # base YAML's includes list (lamp_heap_monitor.c) gate their test hooks
+      # on CONFIG_SMARTLAMP_TEST_API — the ESP-IDF Kconfig symbol the C
+      # firmwares' Kconfig.projbuild defines. ESPHome's generated project has
+      # no such Kconfig, so its sdkconfig.h never carries it and the hooks
+      # were compiled out of this build. Defining it on the command line, the
+      # same route BUG-215 uses for SMARTLAMP_TEST_API, makes the `#if` true
+      # in every translation unit. Nothing else this build compiles reacts to
+      # it (thermal_manager.h only declares under it; ESPHome does not link
+      # thermal_manager.c).
+      - -DCONFIG_SMARTLAMP_TEST_API=1
+
+api:
+  services:
+    # Override the NTC-derived temperature. Takes effect on the next sensor
+    # cycle and stays engaged until cleared or the device reboots.
+    - service: test_set_mock_temp
+      variables:
+        temp_c: float
+      then:
+        - lambda: |-
+            lamp_test_set_mock_temp(temp_c);
+
+    # Release the override and return to the physical ADC.
+    - service: test_clear_mock_temp
+      then:
+        - lambda: |-
+            lamp_test_clear_mock_temp();
+
+    # BUG-223: replay the BUG-221 ADC glitch burst at the SAMPLE level — the
+    # first `zero_samples` of the 12 reads return 0 mV for the next `polls`
+    # polls — so the median and the 2-poll confirmation are exercised, not
+    # just the temperature seam above.
+    - service: test_inject_adc_glitch
+      variables:
+        zero_samples: int
+        polls: int
+      then:
+        - lambda: |-
+            lamp_test_inject_adc_glitch(zero_samples, polls);
+
+    # BUG-164 (TC-VIS-09): arm the first-connect flag, so the NEXT boot plays
+    # the celebration wipe. The portal sets this on provisioning; a bench test
+    # has no other way to reach that path short of a full reprovision.
+    - service: test_arm_first_connect
+      then:
+        - lambda: |-
+            lamp_test_arm_first_connect();
+
+    # BUG-136 (GAP-39, REQ §13): the shared heap monitor's pressure hooks —
+    # the ESPHome analogue of the serial TEST:ALLOC_HEAP / TEST:FREE_HEAP
+    # verbs on zigbee/custom-wifi. Pin `bytes` (chained per call) so EH-68
+    # can step the heap below the 20 KB warning line; release every pinned
+    # block. Both sample the monitor immediately, so the 'Low heap warning'
+    # / 'Heap recovered' event-log lines appear without waiting for its 30 s
+    # period. A service has no reply: the outcome is read from the 'Heap Low'
+    # and 'Free Heap Sample' entities below.
+    - service: test_alloc_heap
+      variables:
+        bytes: int
+      then:
+        - lambda: |-
+            lamp_heap_monitor_test_alloc((size_t)bytes);
+
+    - service: test_free_heap
+      then:
+        - lambda: |-
+            lamp_heap_monitor_test_free();
+
+    # BUG-452 (EH-69, REQ §8): take the station down for `seconds` (5-60),
+    # then bring it back, so a test sees the status LED blink after a connect
+    # and go dark again on the reconnect. The API connection drops with it;
+    # the service has no reply, and serial carries the evidence.
+    # EH-DEFAULT-01: forget ESPHome's saved settings and restart, so the lamp
+    # boots with no saved light state while keeping its Wi-Fi credentials. This
+    # namespace is ESPHome's own, not part of the lamp_nvs.h contract.
+    # esphome::global_preferences->reset() would erase all of NVS.
+    - service: test_forget_light_state
+      then:
+        - lambda: |-
+            static const char ESPHOME_PREFS_NS[] = "esphome";
+            nvs_handle_t prefs;
+            if (nvs_open(ESPHOME_PREFS_NS, NVS_READWRITE, &prefs) == ESP_OK) {
+              nvs_erase_all(prefs);
+              nvs_commit(prefs);
+              nvs_close(prefs);
+            }
+            App.safe_reboot();
+    - service: test_drop_wifi
+      variables:
+        seconds: int
+      then:
+        - wifi.disable:
+        - delay: !lambda 'return (uint32_t) std::clamp((int) seconds, 5, 60) * 1000;'
+        - wifi.enable:
+
+# BUG-18 (v0.5.0 M3): bench observable for dim-during-OTA. The production
+# cap is applied silently (HA's light entity keeps the user's brightness by
+# design), so the E2E suite reads THIS to assert the 20% cap engages during
+# a transfer and restores after — the ESPHome analogue of the serial
+# TEST:GET_XFER_CAP hook on zigbee/custom-wifi.
+sensor:
+  - platform: template
+    name: "OTA Transfer Cap"
+    id: ota_cap_diag
+    unit_of_measurement: "%"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      return id(ota_transfer_cap) * 100.0f;
+
+  # BUG-136: the sample the heap monitor made its last decision on
+  # (lamp_heap_monitor_last_free(), BUG-369) — not a fresh heap reading. EH-68
+  # sizes its next pin from this, the way CW-91 sizes it from the TEST_OK's
+  # `free=`; a pin that was refused shows up as a sample that did not fall.
+  - platform: template
+    name: "Free Heap Sample"
+    id: heap_sample_diag
+    unit_of_measurement: "B"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: 1s
+    lambda: |-
+      return (float)lamp_heap_monitor_last_free();
+
+# Marker entity: how a test tells this build from production. It exists only
+# here, it is reported by the device itself over the ESPHome API, and it is
+# scoped to the config entry — unlike HA's service registry, which keeps stale
+# registrations after a device is removed and would let a production board look
+# like a test build.
+binary_sensor:
+  - platform: template
+    name: "Test API Enabled"
+    id: test_api_enabled
+    entity_category: diagnostic
+    lambda: |-
+      return true;
+
+  # BUG-136: the heap monitor's own low/not-low state
+  # (lamp_heap_monitor_is_low()) — the ESPHome analogue of the `low=` field on
+  # the TEST:*HEAP replies. This, not a heap reading, is what says a 'Low heap
+  # warning' line was written (BUG-369). A template binary sensor's lambda
+  # runs every loop and publishes on change, so HA sees the transition as
+  # soon as the pin's own poll makes it.
+  - platform: template
+    name: "Heap Low"
+    id: heap_low_marker
+    entity_category: diagnostic
+    lambda: |-
+      return lamp_heap_monitor_is_low();

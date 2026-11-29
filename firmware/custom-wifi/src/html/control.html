@@ -1,0 +1,2002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Alurix Smart Lamp Kit</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    /* Appearance: Auto follows the phone; Light or Dark is remembered by this browser only. */
+    try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+    /* Pick the tab before the body arrives: the lamp streams the page slowly, so the
+     * Lamp tab would paint first on a reload of #settings. showTab() keeps this in step. */
+    if (location.hash === "#settings") document.documentElement.dataset.tab = "settings";
+  </script>
+  <style>
+    @font-face { font-family: 'Manrope'; font-weight: 200 800; font-display: swap; src: url(data:font/woff2;base64,@MANROPE_WOFF2@) format('woff2'); }
+    :root {
+      --bg: #FAF7F3; --surf: #FFFFFF; --surf2: #F3ECE4; --ink: #1E1A17; --muted: #675C54; --line: #E4DACF; --line2: #CFC4BB;
+      --fill-c: #FF7E5F; --fill-press: #F26A49; --on-fill: #09090B; --accent-c: #A53B22; --soft: #FFE3DA; --on-soft: #6E2412;
+      --ok: #1F6B45; --ok-bg: #DDF2E6; --warn-c: #6B4A00; --warn-bg: #FFF2C4; --bad: #A3241A; --bad-bg: #FDECEA;
+      /* Old names the page script and inline styles still use. */
+      --surface: var(--surf); --surface-hover: var(--surf2); --border: var(--line); --border-active: var(--ink);
+      --accent: var(--fill-c); --accent-glow: var(--accent-c); --text: var(--ink); --text-dim: var(--muted); --text-bright: var(--ink);
+      --danger: var(--bad); --warning: var(--warn-c); --success: var(--ok);
+      --radius: 14px; --radius-sm: 10px; --seg-on: #FFFFFF;
+      --head: 'Manrope', system-ui, sans-serif; --ease: cubic-bezier(.2,.7,.2,1);
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #100D0C; --surf: #1A1614; --surf2: #251F1C; --ink: #F7F0EA; --muted: #BBADA3; --line: #352C28; --line2: #4A413B;
+        --fill-press: #FF9478; --accent-c: #FF9B82; --soft: #3A211B; --on-soft: #FFD3C7;
+        --ok: #8FD9AE; --ok-bg: #173A2A; --warn-c: #F0D27A; --warn-bg: #3A3112; --bad: #FFB4A6; --bad-bg: #3A1A16; --seg-on: #3D3430;
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #100D0C; --surf: #1A1614; --surf2: #251F1C; --ink: #F7F0EA; --muted: #BBADA3; --line: #352C28; --line2: #4A413B;
+      --fill-press: #FF9478; --accent-c: #FF9B82; --soft: #3A211B; --on-soft: #FFD3C7;
+      --ok: #8FD9AE; --ok-bg: #173A2A; --warn-c: #F0D27A; --warn-bg: #3A3112; --bad: #FFB4A6; --bad-bg: #3A1A16; --seg-on: #3D3430;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    /* Form controls do not inherit the font by default. */
+    button, input, select, textarea { font-family: inherit; }
+    body { font-family: 'Manrope', system-ui, sans-serif; background: var(--bg); color: var(--ink); min-height: 100vh; min-height: 100dvh; padding: 18px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); transition: background-color .25s, color .25s; }
+    .app { max-width: 440px; margin: 0 auto; }
+    .wordmark { line-height: 0; color: var(--ink); }
+    .wordmark svg { display: block; width: 96px; height: auto; fill: currentColor; }
+    .wordmark { padding: 4px 0 10px; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 4px 16px; }
+    /* Default device name is long ("Alurix Smart Lamp Kit ABCD"): wrap to two lines, then clip.
+     * Manrope's line box is ~1.36em tall, so tighter line-height clips descenders under overflow:hidden. */
+    .header h1 { font: 500 1.75rem/1.38 var(--head); letter-spacing: -0.02em; color: var(--ink); display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+    .header h1 #deviceNameDisplay { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+    .header h1 .dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--fill-c); box-shadow: 0 0 0 4px var(--soft); transition: all .4s; }
+    .header h1 .dot.off { background: var(--line2); box-shadow: none; }
+    /* Power card: the first thing on the Lamp tab. The whole card is the button. */
+    .power-card { width: 100%; display: flex; align-items: center; gap: 14px; padding: 16px 18px; margin-bottom: 12px; text-align: left; font: inherit; color: var(--ink); background: var(--surf); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; transition: transform .15s var(--ease); }
+    .power-card:active { transform: scale(.985); }
+    .power-glow { width: 56px; height: 56px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--surf2); transition: background .3s, box-shadow .3s; }
+    .power-glow svg { width: 26px; height: 26px; }
+    .power-glow .pwr-icon { stroke: var(--muted); transition: stroke .3s; }
+    .power-card.on .power-glow { background: var(--glow, #FFD9B0); box-shadow: 0 0 0 6px var(--soft), 0 0 26px var(--glow, #FFD9B0); }
+    .power-card.on .pwr-icon { stroke: #3A1A10; }
+    .power-text { flex: 1; min-width: 0; }
+    .power-state { display: block; font: 500 1.85rem/1 var(--head); letter-spacing: -0.01em; }
+    .power-sub { display: block; font-size: .88rem; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+    .switch { width: 64px; height: 38px; flex: none; border-radius: 999px; background: var(--line2); position: relative; transition: background .25s; }
+    .switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 30px; height: 30px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 4px rgba(0,0,0,.25); transition: transform .25s var(--ease); }
+    .power-card.on .switch { background: var(--fill-c); }
+    .power-card.on .switch::after { transform: translateX(26px); }
+    .power-card.pending .switch { visibility: hidden; }
+
+    /* ---- Tabs ---- */
+    .tab-nav { display: flex; background: var(--surf2); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+    .tab-btn { flex: 1; min-height: 44px; background: transparent; border: none; color: var(--muted); font-size: .95rem; font-weight: 600; border-radius: 9px; cursor: pointer; transition: background .2s, color .2s; }
+    .tab-btn.active, :root[data-tab="settings"] #tabSettingsBtn { background: var(--seg-on); color: var(--ink); box-shadow: 0 1px 3px rgba(30,26,23,.12); }
+    :root[data-tab="settings"] #tabCtrlBtn { background: transparent; color: var(--muted); box-shadow: none; }
+    /* The [data-tab] rules show Settings before the script has run; each repeats the .active
+     * rule exactly, so adding .active later does not restart an animation. */
+    .tab-pane { display: none; }
+    .tab-pane.active, :root[data-tab="settings"] #tabSettingsPane { display: block; animation: paneIn .3s var(--ease) both; }
+    :root[data-tab="settings"] #tabCtrlPane { display: none; }
+    /* backwards, not both: a held end state (opacity 1) would override .soft on an off lamp's cards. */
+    .tab-pane.active > .card, .tab-pane.active > .power-card, :root[data-tab="settings"] #tabSettingsPane > .card { animation: rowIn .35s var(--ease) backwards; }
+    .tab-pane.active > .card:nth-child(2), :root[data-tab="settings"] #tabSettingsPane > .card:nth-child(2) { animation-delay: .04s; }
+    .tab-pane.active > .card:nth-child(3), :root[data-tab="settings"] #tabSettingsPane > .card:nth-child(3) { animation-delay: .08s; }
+    .tab-pane.active > .card:nth-child(4), :root[data-tab="settings"] #tabSettingsPane > .card:nth-child(4) { animation-delay: .12s; }
+    .tab-pane.active > .card:nth-child(n+5), :root[data-tab="settings"] #tabSettingsPane > .card:nth-child(n+5) { animation-delay: .16s; }
+    @keyframes paneIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes rowIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+    /* ---- Cards ---- */
+    .card { background: var(--surf); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 12px; transition: opacity .25s; }
+    .card-label { font-size: 1rem; font-weight: 650; color: var(--ink); margin-bottom: 14px; }
+    .card-subtitle { font-size: .85rem; color: var(--muted); line-height: 1.45; margin-bottom: 14px; }
+
+    /* ---- Sliders ---- */
+    .bri-row { display: flex; align-items: center; gap: 14px; }
+    .bri-row svg { flex-shrink: 0; width: 20px; height: 20px; stroke: var(--muted); }
+    .bri-row .bri-val { flex-shrink: 0; min-width: 52px; text-align: right; font: 500 1.35rem/1 var(--head); color: var(--ink); font-variant-numeric: tabular-nums; }
+    input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 8px; outline: none; background: linear-gradient(90deg, var(--fill-c) var(--fill, 50%), var(--surf2) var(--fill, 50%)); }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #FFFFFF; border: 1px solid var(--line2); box-shadow: 0 1px 4px rgba(30,26,23,.25); cursor: pointer; transition: transform .15s var(--ease); }
+    input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.12); }
+    input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #FFFFFF; border: 1px solid var(--line2); box-shadow: 0 1px 4px rgba(30,26,23,.25); cursor: pointer; }
+    /* One visible focus ring for keyboards everywhere; the field rules below remove the browser's own. */
+    :focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent-c); outline-offset: 2px; }
+    .color-well:focus-within { outline: 2px solid var(--accent-c); outline-offset: 3px; }
+    input::placeholder { color: var(--muted); opacity: .85; }
+
+    .color-section { display: flex; flex-direction: column; gap: 14px; }
+    .color-row { display: flex; align-items: center; gap: 12px; }
+    .color-well { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--line2); box-shadow: 0 0 0 3px var(--surf), 0 0 0 4px var(--line); cursor: pointer; flex-shrink: 0; position: relative; overflow: hidden; }
+    .color-well input[type="color"] { position: absolute; top: -8px; left: -8px; width: calc(100% + 16px); height: calc(100% + 16px); border: none; cursor: pointer; opacity: 0; }
+
+    .mode-toggle, .seg { display: flex; background: var(--surf2); border-radius: 999px; padding: 4px; }
+    .mode-toggle button { flex: 1; min-height: 44px; font-size: .9rem; font-weight: 600; background: transparent; color: var(--muted); border: none; border-radius: 999px; cursor: pointer; transition: background .2s, color .2s; }
+    .mode-toggle button.active { background: var(--ink); color: var(--bg); }
+    .seg label { flex: 1; position: relative; }
+    .seg input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+    .seg span { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 999px; font-size: .9rem; font-weight: 600; color: var(--muted); transition: background .2s, color .2s; }
+    .seg input:checked + span { background: var(--ink); color: var(--bg); }
+    .seg input:focus-visible + span { outline: 2px solid var(--accent-c); outline-offset: 2px; }
+    .mode-pane { display: none; }
+    .mode-pane.active { display: block; animation: paneIn .25s var(--ease) both; }
+
+    .temp-slider-wrap { padding: 4px 0; }
+    .temp-slider-wrap input[type="range"] { background: linear-gradient(90deg, #DCE8FF 0%, #F4EFEA 45%, #FFE2C2 70%, #FFB46B 100%) !important; border: 1px solid var(--line2); }
+    .temp-readout { text-align: center; font-size: .9rem; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+
+    /* ---- Fields and buttons ---- */
+    input[type="text"], input[type="number"], input[type="password"], select { width: 100%; min-height: 48px; padding: 12px 14px; background: var(--surf); color: var(--ink); border: 1px solid var(--line2); border-radius: var(--radius-sm); font-size: 1rem; outline: none; transition: border-color .2s, box-shadow .2s; }
+    select { -webkit-appearance: none; appearance: none; padding-right: 40px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) 21px, calc(100% - 15px) 21px; background-size: 5px 5px; background-repeat: no-repeat; }
+    input[type="text"]:focus, input[type="number"]:focus, input[type="password"]:focus, select:focus { border-color: var(--ink); box-shadow: 0 0 0 3px var(--soft); }
+    .btn { width: 100%; min-height: 48px; padding: 12px 16px; border-radius: 12px; border: 1.5px solid transparent; background: var(--fill-c); color: var(--on-fill); font-size: .98rem; font-weight: 650; cursor: pointer; transition: background .15s, transform .15s var(--ease); display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+    .btn:hover { background: var(--fill-press); }
+    .btn:active { transform: scale(.98); }
+    .btn-secondary, .btn-secondary:hover { background: transparent; color: var(--ink); border-color: var(--line2); }
+    .btn-secondary:hover { background: var(--surf2); }
+    .btn-danger, .btn-danger:hover { background: var(--bad-bg); color: var(--bad); }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label { font-size: .85rem; font-weight: 600; color: var(--ink); margin-bottom: 6px; display: block; }
+    /* Specificity must match `.form-group label` (0,1,1) or its `display:block` wins and
+       flex alignment silently stops applying to radio rows. */
+    .form-group label.radio-option,
+    .radio-option { min-height: 44px; display: flex; align-items: center; gap: 12px; margin-bottom: 0; font-size: .95rem; font-weight: 500; color: var(--ink); cursor: pointer; }
+    .radio-option input[type="radio"] { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; accent-color: var(--ink); cursor: pointer; }
+    /* Disabled inputs must read as inert, not merely be inert. */
+    input:disabled, select:disabled { opacity: .45; cursor: not-allowed; }
+
+    /* ---- Thermal ---- */
+    .thermal-readout-row { display: flex; align-items: center; justify-content: space-between; background: var(--surf2); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 14px; }
+    .thermal-readout-row [id$="Val"], .thermal-readout-row [id$="Cap"] { font-family: var(--head) !important; font-weight: 500 !important; font-size: 1.3rem !important; }
+    .thermal-status-badge { padding: 4px 11px; border-radius: 999px; font-weight: 650; font-size: .75rem; letter-spacing: .03em; }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); }
+    .badge-throttling { background: var(--warn-bg); color: var(--warn-c); animation: pulse 1.8s ease-in-out infinite; }
+    .badge-fault { background: var(--bad-bg); color: var(--bad); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+    .throttle-banner { background: var(--warn-bg); color: var(--warn-c); border-radius: var(--radius-sm); padding: 12px 14px; font-size: .88rem; margin-bottom: 14px; line-height: 1.45; display: none; }
+
+    .action-row { display: flex; gap: 10px; }
+    .action-row .btn { flex: 1; margin-top: 0; }
+
+    /* ---- Update banner and card ---- */
+    .update-banner { display: none; align-items: center; gap: 10px; background: var(--soft); color: var(--on-soft); border-radius: var(--radius); padding: 12px 14px; font-size: .9rem; margin-bottom: 14px; line-height: 1.4; }
+    .update-banner.show { display: flex; animation: rowIn .35s var(--ease) both; }
+    .update-banner .update-banner-text { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; justify-content: center; cursor: pointer; }
+    .update-banner .update-banner-text .muted { color: var(--on-soft); opacity: .8; font-size: .8rem; display: block; }
+    .update-dismiss { flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; border: none; background: transparent; color: var(--on-soft); font-size: 1rem; cursor: pointer; }
+    .update-dismiss:hover { background: rgba(0,0,0,.06); }
+    #updAvailableBox > div:first-child { background: var(--soft) !important; border: 0 !important; color: var(--on-soft); }
+    #updAvailableBox > div:first-child * { color: var(--on-soft) !important; }
+    .progress-track { width: 100%; height: 8px; border-radius: 8px; background: var(--surf2); overflow: hidden; margin: 12px 0 8px; }
+    .progress-fill { height: 100%; width: 0%; border-radius: 8px; background: var(--fill-c); transition: width .4s var(--ease); }
+    /* BUG-347: the card must not read as frozen: sweep while connecting, pulse amber once retries pile up (BUG-356). */
+    .progress-fill.indeterminate { width: 30% !important; animation: sweep 1.4s ease-in-out infinite; transition: none; }
+    @keyframes sweep { 0% { margin-left: 0; } 50% { margin-left: 70%; } 100% { margin-left: 0; } }
+    .progress-fill.stalled { background: #E8A33A; animation: pulse 1.5s infinite; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+    .update-error { display: none; background: var(--bad-bg); color: var(--bad); border-radius: var(--radius-sm); padding: 12px 14px; font-size: .88rem; margin-top: 12px; line-height: 1.45; }
+    .muted { color: var(--muted); }
+
+    /* ---- Diagnostics ---- */
+    details { background: var(--surf); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-top: 12px; }
+    summary { min-height: 52px; padding: 14px 18px; font-size: 1rem; font-weight: 650; color: var(--ink); cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .25s var(--ease); margin-top: -4px; flex-shrink: 0; }
+    details[open] summary::after { transform: rotate(225deg); margin-top: 4px; }
+    .diag-content { padding: 0 18px 18px; font-size: .85rem; animation: paneIn .3s var(--ease) both; }
+    .diag-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 14px; }
+    .diag-item label { font-size: .75rem; color: var(--muted); display: block; margin-bottom: 2px; }
+    .diag-item span { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+    .log-box { background: var(--surf2); border-radius: var(--radius-sm); padding: 12px; color: var(--ink); font-family: ui-monospace, Menlo, monospace; font-size: .74rem; line-height: 1.5; max-height: 180px; overflow-y: auto; white-space: pre-wrap; margin-bottom: 10px; }
+
+    /* ---- Dialogs: rise from the bottom like a sheet ---- */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(16,13,12,.45); display: none; align-items: flex-end; justify-content: center; z-index: 200; padding: 12px; }
+    .modal-backdrop.show { display: flex; animation: paneIn .2s ease both; }
+    @media (min-width: 600px) { .modal-backdrop { align-items: center; } }
+    .modal-box { background: var(--surf); border-radius: 22px; padding: 24px 20px 20px; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 -8px 40px rgba(16,13,12,.25); animation: sheetUp .32s var(--ease) both; }
+    @keyframes sheetUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .modal-box h3 { font: 500 1.5rem/1.15 var(--head); letter-spacing: -0.02em; color: var(--ink); margin-bottom: 10px; }
+    .modal-box p { font-size: .95rem; color: var(--muted); margin-bottom: 18px; line-height: 1.5; }
+    #resetModalText { color: var(--bad) !important; }
+    .modal-actions { display: flex; gap: 10px; }
+    .modal-actions .btn { flex: 1; margin-top: 0; }
+
+    /* ---- Footer and messages ---- */
+    .info-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .78rem; color: var(--muted); padding: 12px 4px; }
+    .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(90px); background: var(--ink); color: var(--bg); padding: 12px 20px; border-radius: 16px; font-size: .92rem; font-weight: 550; line-height: 1.4; text-align: center; box-shadow: 0 8px 28px rgba(16,13,12,.25); opacity: 0; transition: transform .35s var(--ease), opacity .25s; z-index: 300; pointer-events: none; width: max-content; max-width: calc(100% - 32px); }
+    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+    .disabled { opacity: .4; pointer-events: none; }
+    /* Lamp off: controls stay usable (moving one turns the lamp on), just quieter. */
+    .soft { opacity: .62; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-head .card-label { margin-bottom: 0; }
+    .save-note { font-size: .82rem; font-weight: 600; color: var(--ok); opacity: 0; transition: opacity .25s; }
+    .save-note.show { opacity: 1; }
+    .save-note.err { color: var(--bad); }
+
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="wordmark" role="img" aria-label="Alurix Smart Lamp Kit"><svg viewBox="0 0 223.186 66.8" aria-hidden="true" focusable="false"><path d="M 16.384,0 H 24.32 L 40.704,44.8 H 31.872 L 28.224,34.88 H 12.48 L 8.832,44.8 H 0 Z m 9.92,27.712 -5.952,-17.024 h -0.128 l -5.76,17.024 z M 45.183994,0 h 8.704 v 37.44 h 22.4 v 7.36 h -31.104 z M 80.128086,37.12 V 0 h 8.704 v 34.112 l 3.264,3.264 h 12.544004 l 3.264,-3.264 V 0 h 8.704 v 37.12 l -7.68,7.68 H 87.808086 Z M 160.12813,29.952 V 44.8 h -8.704 V 31.936 l -3.84,-4.288 h -13.952 V 44.8 h -8.704 V 0 h 28.096 l 6.848,6.912 V 20.48 l -4.352,4.416 z m -26.496,-9.472 h 15.424 l 2.24,-2.24 V 9.536 l -2.24,-2.24 h -15.424 z M 168.44809,0 h 8.704 v 44.8 h -8.704 z M 197.56803,21.696 182.59203,0 h 9.792 l 10.112,14.72 10.112,-14.72 h 9.792 l -14.976,21.952 15.616,22.848 h -9.792 l -10.752,-15.808 -10.752,15.808 h -9.792 z"/><path d="m 0.83,64.316 v -2.3 h 3.082 v 1.357 l 0.759,0.759 H 9.432 L 10.214,63.35 V 60.682 L 9.455,59.923 H 3.36 L 0.876,57.439 V 53.184 L 3.36,50.7 h 7.268 l 2.484,2.484 v 2.323 H 10.03 v -1.38 L 9.271,53.368 H 4.717 l -0.759,0.759 v 2.369 l 0.759,0.759 h 6.095 l 2.484,2.484 v 4.531 l -2.53,2.53 H 3.314 Z M 18.82598,50.7 h 2.898 l 4.784,10.396 h 0.046 l 4.807,-10.396 h 2.898 v 16.1 h -3.013 v -9.798 h -0.046 l -3.703,7.544 h -1.932 l -3.68,-7.544 h -0.046 V 66.8 h -3.013 z m 25.931014,0 h 2.852 l 5.888,16.1 h -3.174 l -1.311,-3.565 h -5.658 l -1.311,3.565 h -3.174 z m 3.565,9.959 -2.139,-6.118 h -0.046 l -2.07,6.118 z m 22.434998,0.805 V 66.8 h -3.128 v -4.623 l -1.38,-1.541 h -5.014 V 66.8 h -3.128 V 50.7 h 10.097 l 2.461,2.484 v 4.876 l -1.564,1.587 z m -9.522,-3.404 h 5.543 l 0.805,-0.805 v -3.128 l -0.805,-0.805 h -5.543 z m 18.708992,-4.715 h -4.807 V 50.7 h 12.742 v 2.645 h -4.807 V 66.8 h -3.128 z M 101.97496,50.7 h 3.128 v 13.455 h 8.05 V 66.8 h -11.178 z m 20.41103,0 h 2.852 l 5.888,16.1 h -3.174 l -1.311,-3.565 h -5.658 l -1.311,3.565 h -3.174 z m 3.565,9.959 -2.139,-6.118 h -0.046 l -2.07,6.118 z m 9.78498,-9.959 h 2.898 l 4.784,10.396 h 0.046 l 4.807,-10.396 h 2.898 v 16.1 h -3.013 v -9.798 h -0.046 l -3.703,7.544 h -1.932 l -3.68,-7.544 h -0.046 V 66.8 h -3.013 z m 21.42302,0 h 10.097 l 2.461,2.484 v 5.635 l -2.484,2.507 h -6.946 V 66.8 h -3.128 z m 8.671,8.004 0.805,-0.805 v -3.772 l -0.805,-0.805 h -5.543 v 5.382 z M 184.27298,50.7 h 3.128 v 6.739 h 2.438 l 3.887,-6.739 h 3.519 l -4.715,8.027 5.106,8.073 h -3.588 l -4.232,-6.693 h -2.415 V 66.8 h -3.128 z m 18.08802,0 h 3.128 v 16.1 h -3.128 z m 12.88998,2.645 h -4.807 V 50.7 h 12.742 v 2.645 h -4.807 V 66.8 h -3.128 z"/></svg></div>
+
+  <!-- Header -->
+  <div class="header">
+    <h1><span class="dot" id="statusDot"></span> <span id="deviceNameDisplay" data-slot>Alurix Smart Lamp Kit</span></h1>
+  </div>
+
+  <!-- Update-available banner (D6.2) — dismissal hides this version
+       persistently; it returns only for a newer version or a manual check -->
+  <div class="update-banner" id="updateBanner" role="status">
+    <div class="update-banner-text" onclick="goToUpdateCard()">
+      <strong>Update available: <span id="updateBannerVer" data-slot></span></strong>
+      <span class="muted" id="updateBannerSummary"></span>
+    </div>
+    <button class="update-dismiss" id="updateBannerDismiss" onclick="dismissUpdate()"
+            aria-label="Dismiss update notification" title="Dismiss">&#10005;</button>
+  </div>
+
+  <!-- Segmented Navigation (2 Tabs) -->
+  <div class="tab-nav">
+    <button class="tab-btn active" id="tabCtrlBtn" onclick="showTab('control')">Lamp</button>
+    <button class="tab-btn" id="tabSettingsBtn" onclick="showTab('settings')">Settings</button>
+  </div>
+
+  <!-- ================= CONTROL TAB PANE ================= -->
+  <div class="tab-pane active" id="tabCtrlPane">
+    <!-- Power: the whole card toggles. "pending" until the lamp's first reply, so it never guesses On or Off. -->
+    <button class="power-card pending" id="powerBtn" onclick="togglePower()" aria-pressed="false" aria-label="Lamp power">
+      <span class="power-glow" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path class="pwr-icon" d="M17.3 7.5a7.5 7.5 0 1 1-10.6 0" stroke-width="2.2" stroke-linecap="round"/><path class="pwr-icon" d="M12 3.5v8" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </span>
+      <span class="power-text">
+        <span class="power-state" id="powerState">Connecting…</span>
+        <span class="power-sub" id="powerSub"></span>
+      </span>
+      <span class="switch" aria-hidden="true"></span>
+    </button>
+    <!-- Brightness Card -->
+    <div class="card" id="briCard">
+      <div class="card-label">Brightness</div>
+      <div class="bri-row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>
+        <input type="range" id="briSlider" aria-label="Brightness" min="1" max="255" value="128">
+        <span class="bri-val" id="briVal">50%</span>
+      </div>
+    </div>
+
+    <!-- Color Card -->
+    <div class="card" id="colorCard">
+      <div class="card-label">Color</div>
+      <div class="color-section">
+        <div class="mode-toggle">
+          <button id="modeColorBtn" onclick="setColorMode('color')">Color</button>
+          <button id="modeWhiteBtn" onclick="setColorMode('white')">White</button>
+        </div>
+        <!-- Color Mode Pane -->
+        <div class="mode-pane" id="colorPane">
+          <div class="color-row">
+            <div class="color-well" id="color1Well">
+              <input type="color" id="color1Picker" aria-label="Color Picker" value="#ff8800">
+            </div>
+            <div style="flex:1;font-size:.8rem;color:var(--text-dim)" id="colorModeHint">Pick a color</div>
+          </div>
+        </div>
+        <!-- White Mode Pane -->
+        <div class="mode-pane" id="whitePane">
+          <div class="temp-slider-wrap">
+            <input type="range" id="tempSlider" aria-label="Color Temperature" min="153" max="333" value="333">
+          </div>
+          <div class="temp-readout" id="tempReadout">3000K</div>
+          <div class="boost-row" id="boostRow" style="margin-top:12px">
+            <label for="boostSelect" style="font-size:.75rem;color:var(--text-dim);margin-bottom:4px;display:block">Brightness Boost</label>
+            <select id="boostSelect" aria-label="Brightness Boost">
+              <option value="0">Off</option>
+              <option value="1">Low</option>
+              <option value="2">Medium</option>
+              <option value="3">High</option>
+            </select>
+            <div style="font-size:0.7rem;color:var(--text-dim);margin-top:6px;line-height:1.3;">
+              Boosts maximum brightness by blending RGB LEDs into the white channel. Available only at 100% brightness.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Effect Card -->
+    <div class="card" id="fxCard">
+      <div class="card-label">Effect</div>
+      <label for="effectSelect" style="font-size:.75rem;color:var(--text-dim);margin-bottom:4px;display:block">Select Effect</label>
+      <select id="effectSelect" aria-label="Select Effect"></select>
+    </div>
+
+    <!-- Presets deliberately have no card here: the preset system stays fully
+         functional over REST (/api/presets*) and ZCL Scenes, but is not part
+         of the Web UI for now (2026-08 punch list). -->
+
+    <!-- Thermal status (§6.2 — the Control interface must show current temperature and
+         thermal state). Deliberately NOT in the disabled-when-off card list: temperature
+         still matters when the LEDs are off. Refreshed by the same 3s loadInfo() poll. -->
+    <div class="card" id="ctrlThermalCard">
+      <div class="card-label">Temperature</div>
+      <div class="thermal-readout-row">
+        <div>
+          <div style="font-size:.7rem;color:var(--text-dim);">BOARD TEMPERATURE</div>
+          <div style="font-size:1.1rem;font-weight:700;color:var(--text-bright);" id="ctrlTempVal">--°C</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:.7rem;color:var(--text-dim);margin-bottom:2px;">STATUS</div>
+          <span class="thermal-status-badge badge-ok" id="ctrlTempBadge">OK</span>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:.7rem;color:var(--text-dim);">BRIGHTNESS CAP</div>
+          <div style="font-size:1.1rem;font-weight:700;color:var(--text-bright);" id="ctrlTempCap">100%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SETTINGS TAB PANE ================= -->
+  <div class="tab-pane" id="tabSettingsPane">
+
+    <!-- Card 1: Device Configuration -->
+    <div class="card" id="cardDevice">
+      <div class="card-head"><div class="card-label">Lamp</div><span class="save-note" id="deviceSaveNote" role="status"></span></div>
+      <div class="form-group">
+        <label for="deviceNameInput">Device Name</label>
+        <input type="text" id="deviceNameInput" maxlength="32" placeholder="Alurix">
+      </div>
+      <div class="form-group">
+        <label for="powerOnSelect">Power-On Behavior</label>
+        <select id="powerOnSelect" aria-label="Power-On Behavior">
+          <option value="0">Restore Last State</option>
+          <option value="1">Always Off</option>
+          <option value="2">Always On</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Appearance: kept in this browser's storage, not on the lamp -->
+    <div class="card" id="cardAppearance">
+      <div class="card-label">Appearance</div>
+      <div class="seg" role="radiogroup" aria-label="Appearance">
+        <label><input type="radio" name="theme" value="auto" onchange="setTheme(this.value)"><span>Auto</span></label>
+        <label><input type="radio" name="theme" value="light" onchange="setTheme(this.value)"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark" onchange="setTheme(this.value)"><span>Dark</span></label>
+      </div>
+      <div class="card-subtitle" style="margin:10px 0 0">Auto follows your phone's setting.</div>
+    </div>
+    <!-- Card 2: Wi-Fi Configuration -->
+    <div class="card" id="cardWifi">
+      <div class="card-head"><div class="card-label">Wi-Fi</div><span class="save-note" id="wifiSaveNote" role="status"></span></div>
+      <div class="form-group" style="font-size:.85rem;color:var(--text);margin-bottom:12px;">
+        <span style="color:var(--text-dim)">Current Network: </span>
+        <strong id="wifiSsidDisplay" data-slot style="overflow-wrap:anywhere;">—</strong>
+      </div>
+      <button class="btn btn-secondary" id="updateWifiBtn" onclick="openWifiModal()" style="margin-top:0;margin-bottom:14px;">Change Wi-Fi Network&hellip;</button>
+      <div class="form-group">
+        <label>IP Mode</label>
+        <label class="radio-option">
+          <input type="radio" name="ipMode" id="ipModeDhcp" value="0" checked
+                 aria-label="DHCP (Automatic)" onchange="ipModeChanged()">
+          <span>DHCP (Automatic)</span>
+        </label>
+        <label class="radio-option">
+          <input type="radio" name="ipMode" id="ipModeStatic" value="1"
+                 aria-label="Static IP" onchange="ipModeChanged()">
+          <span>Static IP</span>
+        </label>
+      </div>
+
+      <div id="staticIpContainer" style="display:none;">
+        <div class="form-group">
+          <label for="staticIpInput">Static IP Address</label>
+          <input type="text" id="staticIpInput" placeholder="192.168.1.150">
+        </div>
+        <div class="form-group">
+          <label for="netmaskInput">Subnet Mask</label>
+          <input type="text" id="netmaskInput" placeholder="255.255.255.0">
+        </div>
+        <div class="form-group">
+          <label for="gatewayInput">Gateway</label>
+          <input type="text" id="gatewayInput" placeholder="192.168.1.1">
+        </div>
+        <div class="form-group">
+          <label for="dnsInput">Primary DNS</label>
+          <input type="text" id="dnsInput" placeholder="1.1.1.1">
+        </div>
+        <button class="btn" id="saveWifiBtn" onclick="saveWifiConfig()">Save Static IP Settings</button>
+      </div>
+      <div class="card-subtitle" style="margin:10px 0 0;text-align:center">The lamp uses new IP settings the next time it restarts.</div>
+    </div>
+
+    <!-- Card 3: Thermal Protection -->
+    <div class="card" id="cardThermal">
+      <div class="card-head"><div class="card-label">Thermal Protection</div><span class="save-note" id="thermalSaveNote" role="status"></span></div>
+      <div class="card-subtitle">Automatic LED dimming will occur if device exceeds the maximum temperature for the selected enclosure material.</div>
+
+      <!-- Real-time Thermal Readout Badge -->
+      <div class="thermal-readout-row">
+        <div>
+          <div style="font-size:.7rem;color:var(--text-dim);">BOARD TEMPERATURE</div>
+          <div style="font-size:1.1rem;font-weight:700;color:var(--text-bright);" id="tempReadoutVal">--°C</div>
+        </div>
+        <div style="text-align:center;">
+          <div style="font-size:.7rem;color:var(--text-dim);margin-bottom:2px;">STATUS</div>
+          <span class="thermal-status-badge badge-ok" id="tempStatusBadge">OK</span>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:.7rem;color:var(--text-dim);">BRIGHTNESS CAP</div>
+          <div style="font-size:1.1rem;font-weight:700;color:var(--text-bright);" id="tempCapVal">100%</div>
+        </div>
+      </div>
+
+      <!-- Notification Banner -->
+      <div class="throttle-banner" id="tempThrottleBanner">
+        Thermal throttling active. Brightness dynamically capped to protect internal electronics.
+      </div>
+
+      <!-- Thermal Mode Selection -->
+      <div class="form-group">
+        <label>Mode</label>
+        <label class="radio-option">
+          <input type="radio" name="thermMode" id="thermModeProfile" value="0" checked
+                 aria-label="Preset Enclosure Profile (recommended)" onchange="thermModeChanged()">
+          <span>Preset Enclosure Profile (recommended)</span>
+        </label>
+        <label class="radio-option">
+          <input type="radio" name="thermMode" id="thermModeCustom" value="1"
+                 aria-label="Custom Temperature Threshold" onchange="thermModeChanged()">
+          <span>Custom Temperature Threshold</span>
+        </label>
+      </div>
+
+      <div class="form-group" id="enclosureContainer">
+        <label for="enclosureSelect">Enclosure Profile</label>
+        <select id="enclosureSelect" aria-label="Enclosure Profile" onchange="saveThermalProfile()">
+          <option value="pla">PLA</option>
+          <option value="high-temp">High-Temp Material (PETG, ABS, ASA, etc.)</option>
+        </select>
+      </div>
+
+      <div class="form-group" id="custThreshContainer" style="display:none;">
+        <label for="custThreshInput">Custom Target Threshold (°C)</label>
+        <input type="number" id="custThreshInput" min="40" max="75" value="60" disabled>
+        <button class="btn" id="saveThermalBtn" onclick="saveThermalConfig()">Save Custom Threshold</button>
+      </div>
+    </div>
+
+    <!-- Card 4: Firmware Update (BUG-31 — ota-architecture §3.2, D6) -->
+    <div class="card" id="cardUpdate">
+      <div class="card-label">Firmware Update</div>
+      <div class="form-group" style="font-size:.85rem;margin-bottom:8px;">
+        <span class="muted">Current Version: </span>
+        <strong id="updCurrentVer" style="color:var(--text-bright);" data-slot>—</strong>
+      </div>
+      <div class="form-group" style="font-size:.8rem;margin-bottom:12px;">
+        <span class="muted">Last checked: </span>
+        <span id="updLastCheck" data-slot>never</span>
+      </div>
+
+      <!-- Up-to-date / result line -->
+      <div id="updResultLine" style="display:none;font-size:.85rem;margin-bottom:12px;color:var(--success);"></div>
+
+      <!-- Update available -->
+      <div id="updAvailableBox" style="display:none;">
+        <div style="background:rgba(69,162,158,0.12);border:1px solid var(--border-active);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:12px;">
+          <div style="font-size:.95rem;font-weight:700;color:var(--text-bright);">Update available: <span id="updNewVer" data-slot></span></div>
+          <div style="font-size:.8rem;color:var(--text);margin-top:6px;line-height:1.35;" id="updSummary"></div>
+          <div style="font-size:.72rem;color:var(--text-dim);margin-top:6px;" id="updMeta"></div>
+        </div>
+        <button class="btn" id="updInstallBtn" onclick="installUpdate()">Install Update</button>
+        <!-- BUG-347: expectations before the click — the dim is announced before it happens -->
+        <div class="muted" id="updExpectation" style="font-size:.75rem;margin-top:8px;line-height:1.35;">The lamp will dim while the update is applied. Keep it powered and stay on this page.</div>
+      </div>
+
+      <!-- Install progress -->
+      <div id="updProgressBox" style="display:none;">
+        <div style="font-size:.85rem;color:var(--text-bright);" id="updStatusText">Connecting to the update server…</div>
+        <div class="progress-track"><div class="progress-fill" id="updProgressBar"></div></div>
+        <div style="font-size:.72rem;color:var(--text-dim);" id="updProgressDetail"></div>
+        <div style="font-size:.72rem;color:var(--text-dim);" id="updElapsed"></div>
+        <div style="font-size:.75rem;color:var(--warning);margin-top:8px;line-height:1.35;">
+          The lamp will dim while the update is applied. Keep it powered and stay on this page.
+        </div>
+        <!-- BUG-347: the way out of a stalled download — Reboot Lamp is refused while one runs -->
+        <button class="btn btn-secondary" id="updCancelBtn" onclick="cancelUpdate()">Cancel</button>
+      </div>
+
+      <div class="update-error" id="updError"></div>
+
+      <button class="btn btn-secondary" id="updCheckBtn" onclick="checkForUpdates(true)">Check for Updates</button>
+
+    </div>
+
+    <!-- Card 5: System Actions -->
+    <div class="card" id="cardSystem">
+      <div class="card-label">System Actions</div>
+      <div class="action-row">
+        <button class="btn" id="rebootBtn" onclick="showRebootModal()">Reboot Lamp</button>
+        <button class="btn btn-danger" id="resetBtn" onclick="showResetModal()">Factory Reset</button>
+      </div>
+    </div>
+
+    <!-- Accordion: Diagnostics & System Info -->
+    <details id="diagAccordion">
+      <summary>Diagnostics & System Info</summary>
+      <div class="diag-content">
+        <div class="diag-grid">
+          <div class="diag-item"><label>Firmware Version</label><span id="diagFwVer">—</span></div>
+          <div class="diag-item"><label>Build Date/Time</label><span id="diagBuildTime">—</span></div>
+          <div class="diag-item"><label>IDF Version</label><span id="diagIdfVer">—</span></div>
+          <div class="diag-item"><label>MAC Address</label><span id="diagMac">—</span></div>
+          <div class="diag-item"><label>IP Address</label><span id="diagIp">—</span></div>
+          <div class="diag-item"><label>Wi-Fi Network</label><span id="diagWifiInfo">—</span></div>
+          <div class="diag-item"><label>Uptime</label><span id="diagUptime">—</span></div>
+          <div class="diag-item"><label>Free Heap</label><span id="diagHeap">—</span></div>
+          <div class="diag-item"><label>Min Free Heap</label><span id="diagMinHeap">—</span></div>
+          <div class="diag-item" style="grid-column: span 2;"><label>Partition Flash Usage</label><span id="diagFlash">—</span></div>
+          <div class="diag-item" style="grid-column: span 2;"><label>Boot Timings (LED / Wi-Fi Start / Ready)</label><span id="diagBootMetrics">—</span></div>
+        </div>
+
+        <div style="font-size:.7rem;color:var(--text-dim);margin-bottom:4px;font-weight:600;text-transform:uppercase;">Persistent Event Log</div>
+        <div class="log-box" id="eventLogBox">Loading logs...</div>
+        <div class="action-row">
+          <button class="btn btn-secondary" id="refreshLogsBtn" onclick="fetchLogs()">Refresh Logs</button>
+          <button class="btn btn-secondary" id="downloadLogsBtn" onclick="downloadLogs()">Download Logs</button>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <!-- Info Footer (version lives in Diagnostics & System Info, not here) -->
+  <div class="info-bar" id="infoBar">
+    <span id="infoIP">—</span>
+    <span id="infoUptime">—</span>
+  </div>
+</div>
+
+<!-- Modals -->
+<div class="modal-backdrop" id="rebootModal">
+  <div class="modal-box" role="dialog" aria-modal="true">
+    <h3>Reboot Lamp?</h3>
+    <p id="rebootModalText">Are you sure you want to reboot your lamp? Wi-Fi connection will be temporarily lost during restart.</p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="rebootCancelBtn" onclick="hideRebootModal()">Cancel</button>
+      <button class="btn" id="rebootConfirmBtn" onclick="confirmReboot()">Reboot</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="resetModal">
+  <div class="modal-box" role="dialog" aria-modal="true">
+    <h3>Factory Reset?</h3>
+    <p id="resetModalText" style="color:#f87171;">Warning: This will erase all Wi-Fi credentials, device settings, and custom presets on your lamp, then reboot to the setup portal.</p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="resetCancelBtn" onclick="hideResetModal()">Cancel</button>
+      <button class="btn btn-danger" id="resetConfirmBtn" onclick="confirmReset()">Factory Reset</button>
+    </div>
+  </div>
+</div>
+
+<!-- Update Wi-Fi Network modal (BUG-194) -->
+<div class="modal-backdrop" id="wifiModal">
+  <div class="modal-box" role="dialog" aria-modal="true" style="text-align:left;">
+    <h3 style="text-align:center;">Change Wi-Fi Network</h3>
+
+    <!-- Step 1: scan & pick -->
+    <div id="wifiStepScan">
+      <p style="text-align:center;">Choose the network the lamp should join.</p>
+      <div id="wifiScanLoading" style="text-align:center;font-size:.85rem;color:var(--text-dim);padding:10px;">Scanning for networks…</div>
+      <div id="wifiScanList" style="display:none;max-height:220px;overflow-y:auto;"></div>
+      <div class="modal-actions" style="margin-top:14px;">
+        <button class="btn btn-secondary" id="wifiCancelBtn1" onclick="hideWifiModal()">Cancel</button>
+        <button class="btn" id="wifiRescanBtn" onclick="wifiScanNetworks()">Rescan</button>
+      </div>
+    </div>
+
+    <!-- Step 2: password -->
+    <div id="wifiStepPass" style="display:none;">
+      <div class="form-group">
+        <label for="wifiPassInput" id="wifiPassLabel"></label>
+        <input type="password" id="wifiPassInput" placeholder="Leave blank if open network" autocomplete="off">
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" id="wifiBackBtn" onclick="wifiShowStep('scan')">Back</button>
+        <button class="btn" id="wifiToConfirmBtn" onclick="wifiShowStep('confirm')">Continue</button>
+      </div>
+    </div>
+
+    <!-- Step 3: confirm -->
+    <div id="wifiStepConfirm" style="display:none;">
+      <p id="wifiConfirmText"></p>
+      <p>If it cannot connect (wrong password, out of range), it keeps trying for a minute or two, then returns to setup mode: join the Alurix-XXXX Wi-Fi network to set it up again. Lamp settings will not be lost.</p>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" id="wifiConfirmCancelBtn" onclick="hideWifiModal()">Cancel</button>
+        <button class="btn" id="wifiConnectBtn" onclick="wifiConnect()">Update &amp; Reboot</button>
+      </div>
+    </div>
+
+    <!-- Step 4: rebooting -->
+    <div id="wifiStepDone" style="display:none;text-align:center;">
+      <p id="wifiDoneText"></p>
+      <p id="wifiDoneHint" style="color:var(--text-dim);font-size:.8rem;"></p>
+      <button class="btn" id="wifiDoneCloseBtn" onclick="hideWifiModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+let state = { on: false, effect: 0, speed: 128, intensity: 128, brightness: 128, color1: [0,0,0,0], color_mode: "white" };
+let effects = [];
+let pollTimer = null;
+let skipNextPoll = false;
+let currentMode = "white";
+let currentMireds = 333;
+
+/* One whole sentence with named {slots}: a translator can only translate a whole sentence (BUG-442). */
+function msg(text, values) { return text.replace(/\{(\w+)\}/g, function(whole, name) { return values[name]; }); }
+
+document.addEventListener("DOMContentLoaded", async () => {
+  showTab(location.hash === "#settings" ? "settings" : "control");
+  await loadEffects();
+  await pollState();
+  pollTimer = setInterval(pollState, 3000);
+  bindSliders();
+  bindDirtyTracking();
+  loadInfo();
+  setInterval(loadInfo, 3000);
+  await loadConfig();
+  /* D6.1: opening the web UI triggers an update check. The firmware
+   * enforces the once-per-day cap; this call is a no-op when capped. */
+  checkForUpdates(false);
+});
+
+function setTheme(t) {
+  if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("theme", t); } catch (e) {}
+}
+function showTheme() {
+  var t = document.documentElement.dataset.theme || "auto";
+  var r = document.querySelector('input[name="theme"][value="' + t + '"]');
+  if (r) r.checked = true;
+}
+showTheme();
+
+function showTab(tab) {
+  document.getElementById("tabCtrlBtn").classList.toggle("active", tab === "control");
+  document.getElementById("tabSettingsBtn").classList.toggle("active", tab === "settings");
+  document.getElementById("tabCtrlPane").classList.toggle("active", tab === "control");
+  document.getElementById("tabSettingsPane").classList.toggle("active", tab === "settings");
+  document.documentElement.dataset.tab = tab;
+  if (tab === "settings") { fetchLogs(); }
+  /* Remember the active tab across reloads without growing history */
+  const hash = tab === "settings" ? "#settings" : "#lamp";
+  if (location.hash !== hash) history.replaceState(null, "", hash);
+}
+
+/* ---- Unsaved-changes guard ---------------------------------------------
+ * Every Settings choice saves itself except a static IP address and a custom
+ * temperature threshold, which wait for their Save button. Unsaved means the
+ * fields differ from what the lamp last confirmed, so no event can leave a
+ * stale flag behind. A device name not yet saved counts too. */
+function unsavedSettings() {
+  return deviceUnsaved() || wifiUnsaved() || thermalUnsaved();
+}
+let dirtyTrackingBound = false;
+function bindDirtyTracking() {
+  /* Bound once: a second pagehide listener would send the name twice. */
+  if (dirtyTrackingBound) return;
+  dirtyTrackingBound = true;
+  window.addEventListener("beforeunload", (e) => {
+    if (unsavedSettings()) { e.preventDefault(); e.returnValue = ""; }
+  });
+  /* iPhone Safari never asks before leaving, so send a name still waiting on
+   * its pause; keepalive lets the request outlive the page. */
+  window.addEventListener("pagehide", () => {
+    /* Whatever the lamp hasn't confirmed: a paused name, a queued save, or one
+     * whose ordinary request the unload is about to abort. */
+    clearTimeout(nameSaveTimer);
+    nameSaveTimer = null;
+    deviceSaveAgain = false;
+    const body = deviceAutosaveBound && deviceSaveBody();
+    if (body) fetch("/api/config", { method: "POST", keepalive: true, headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) }).catch(() => {});
+  });
+}
+
+async function api(path, opts) {
+  const r = await fetch("/api/" + path, opts);
+  let j = null;
+  try { j = await r.json(); } catch(e) { j = null; }
+  /* BUG-345: fetch() resolves on 4xx/5xx, and the device puts its reason
+   * in {"error": "..."} — throw new Error with that (plus httpStatus for CW-16)
+   * so no caller can toast success on a failure it never looked at. */
+  if (!r.ok) {
+    const err = new Error((j && j.error) || ("HTTP " + r.status));
+    err.httpStatus = r.status;
+    throw err;
+  }
+  return j;
+}
+async function apiPost(path, body) {
+  return api(path, { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+}
+
+let sliderDragging = false;
+let sliderDragTimer = null;
+
+async function pollState() {
+  if (document.hidden || sliderDragging) return;
+  if (skipNextPoll) { skipNextPoll = false; return; }
+  try {
+    const s = await api("state");
+    if (sliderDragging) return;
+    state = s;
+    renderState();
+  } catch(e) {}
+}
+
+const kelvinOf = (mireds) => mireds >= 333 ? 3000 : mireds <= 153 ? 6500 : Math.round(1000000 / mireds);
+
+/* The power card says what the lamp is doing, in words; its glow takes the lamp's color. */
+function renderPower() {
+  const pb = document.getElementById("powerBtn");
+  const pct = Math.round(state.brightness / 2.55);
+  pb.classList.remove("pending");
+  pb.classList.toggle("on", !!state.on);
+  pb.setAttribute("aria-pressed", state.on ? "true" : "false");
+  pb.setAttribute("aria-label", state.on ? "Turn lamp off" : "Turn lamp on");
+  document.getElementById("statusDot").classList.toggle("off", !state.on);
+  document.getElementById("powerState").textContent = state.on ? "On" : "Off";
+  let sub = "Tap to turn on";
+  let glow = "";
+  if (state.on) {
+    const eff = effects.find(e => e.id === state.effect);
+    if (state.effect !== 0 && eff) {
+      sub = msg("{effect} · {pct}%", {effect: eff.name, pct: pct});
+    } else if ((state.color_mode || "color") === "white") {
+      sub = msg("{kelvin}K white · {pct}%", {kelvin: kelvinOf(currentMireds), pct: pct});
+      glow = currentMireds >= 250 ? "#FFD9B0" : "#F1EEFF";
+    } else {
+      const [r, g, b] = state.color || state.color1 || [255, 217, 176];
+      sub = msg("Color · {pct}%", {pct: pct});
+      glow = `rgb(${r},${g},${b})`;
+    }
+  }
+  document.getElementById("powerSub").textContent = sub;
+  pb.style.setProperty("--glow", glow || "#FFD9B0");
+}
+
+function renderState() {
+  /* Off: the controls stay usable (the lamp turns itself on when one changes), only quieter. */
+  ["briCard","colorCard","fxCard"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("soft", !state.on);
+  });
+
+  const bs = document.getElementById("briSlider");
+  bs.value = state.brightness;
+  updateSliderFill(bs);
+  document.getElementById("briVal").textContent = msg("{pct}%", {pct: Math.round(state.brightness / 2.55)});
+
+  const cm = state.color_mode || "color";
+  currentMode = cm;
+  activateModeTab(cm);
+
+  if (cm === "color") {
+    const [r,g,b,w] = state.color || state.color1 || [0,0,0,0];
+    document.getElementById("color1Picker").value = rgbToHex(r, g, b);
+    document.getElementById("color1Well").style.background = `rgb(${r},${g},${b})`;
+    // Don't assert the white channel is off without checking — it isn't always.
+    const hint = document.getElementById("colorModeHint");
+    if (hint) hint.textContent = (w > 0)
+      ? msg("Pick a color (white channel at {pct}%)", {pct: Math.round(w / 2.55)})
+      : "Pick a color";
+  } else {
+    if (state.white && state.white.mireds !== undefined) {
+      currentMireds = state.white.mireds;
+      document.getElementById("boostSelect").value = state.white.boost;
+    }
+    const ts = document.getElementById("tempSlider");
+    ts.value = currentMireds;
+    updateSliderFill(ts);
+    document.getElementById("tempReadout").textContent = msg("{kelvin}K", {kelvin: kelvinOf(currentMireds)});
+  }
+
+  document.getElementById("effectSelect").value = state.effect;
+  updateEffectMetaUI(state.effect);
+  const boostRow = document.getElementById("boostRow");
+  if (boostRow) boostRow.style.display = (state.brightness < 255) ? "none" : "block";
+  renderPower();
+}
+
+function updateEffectMetaUI(effectId) {
+  const eff = effects.find(e => e.id === effectId);
+  const colorLocked = !!(eff && eff.color_user_settable === false);
+  /* An effect that draws its own palette locks Color; power never does. */
+  const colorCard = document.getElementById("colorCard");
+  if (colorCard) colorCard.classList.toggle("disabled", colorLocked);
+  ["modeColorBtn", "modeWhiteBtn", "color1Picker", "tempSlider", "boostSelect"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.disabled = colorLocked;
+  });
+}
+
+async function togglePower() {
+  if (document.getElementById("powerBtn").classList.contains("pending")) return;
+  skipNextPoll = true;
+  state.on = !state.on;
+  renderState();
+  sendLive({ on: state.on });
+}
+
+/* The lamp turns itself on when it is sent a visual change without "on"
+ * (api_handlers.c), so the page shows On at once rather than after a poll. */
+function markOn() {
+  /* Not renderState(): that repaints every control from the last poll, which
+   * would snap back the control the finger is on. */
+  state.on = true;
+  ["briCard","colorCard","fxCard"].forEach(id => document.getElementById(id).classList.remove("soft"));
+  renderPower();
+}
+
+/* Every lamp change (power, sliders, picker, mode, effect, boost) goes
+ * through here: one request in flight, later changes merged into the next,
+ * so the lamp gets the newest values at the pace the network allows, in the
+ * order they were made. The short eased transition hides the steps between
+ * them. NVS is written once, 5 s after the last change (effects_engine.c
+ * NVS_DEBOUNCE_MS). */
+const LIVE_EASE_MS = 100;
+let liveNext = null;
+let liveBusy = false;
+function sendLive(body) {
+  /* White and color are exclusive on the lamp; the newer one wins. */
+  if (liveNext && (body.white || body.color)) { delete liveNext.white; delete liveNext.color; }
+  /* A visual change after a queued Off means on again (the lamp turns itself on). */
+  if (liveNext && !("on" in body) && liveNext.on === false) delete liveNext.on;
+  liveNext = Object.assign(liveNext || {}, body);
+  if (!("on" in body)) markOn();
+  if (!liveBusy) pumpLive();
+}
+/* Record the white on state first: anything that repaints from state (the
+ * power card, Off) must not put back an older white and send it later. */
+function sendWhite(mireds, boost) {
+  state.color_mode = "white";
+  state.white = { mireds: mireds, boost: boost };
+  sendLive({ white: { mireds: mireds, boost: boost } });
+}
+async function pumpLive() {
+  liveBusy = true;
+  while (liveNext) {
+    const body = Object.assign({ transition: LIVE_EASE_MS }, liveNext);
+    liveNext = null;
+    skipNextPoll = true;
+    try { await apiPost("state", body); } catch (e) { /* the next poll shows what the lamp has */ }
+  }
+  liveBusy = false;
+}
+
+const BOOST_TOASTS = ["Boost off", "Boost set to Low", "Boost set to Medium", "Boost set to High"];
+function bindSliders() {
+  const markDragStart = () => {
+    clearTimeout(sliderDragTimer);
+    sliderDragging = true;
+  };
+  const markDragEnd = () => {
+    clearTimeout(sliderDragTimer);
+    sliderDragTimer = setTimeout(() => { sliderDragging = false; }, 300);
+  };
+  ["briSlider", "tempSlider", "color1Picker"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    ["pointerdown", "mousedown", "touchstart"].forEach(ev => el.addEventListener(ev, markDragStart, { passive: true }));
+    ["pointerup", "mouseup", "touchend", "change"].forEach(ev => el.addEventListener(ev, markDragEnd, { passive: true }));
+  });
+
+  const bs = document.getElementById("briSlider");
+  bs.addEventListener("input", () => {
+    updateSliderFill(bs);
+    const val = parseInt(bs.value);
+    document.getElementById("briVal").textContent = msg("{pct}%", {pct: Math.round(val/2.55)});
+    const boostRow = document.getElementById("boostRow");
+    if (boostRow) boostRow.style.display = (val < 255) ? "none" : "block";
+    state.brightness = val;
+    sendLive({ brightness: val });
+  });
+
+  const ts = document.getElementById("tempSlider");
+  ts.addEventListener("input", (e) => {
+    const mireds = parseInt(e.target.value);
+    currentMireds = mireds;
+    updateSliderFill(ts);
+    document.getElementById("tempReadout").textContent = msg("{kelvin}K", {kelvin: mireds >= 333 ? 3000 : mireds <= 153 ? 6500 : Math.round(1000000 / mireds)});
+    const boostVal = parseInt(document.getElementById("boostSelect").value) || 0;
+    sendWhite(mireds, boostVal);
+  });
+
+  document.getElementById("color1Picker").addEventListener("input", (e) => {
+    const [r,g,b] = hexToRgb(e.target.value);
+    state.color1 = [r, g, b, 0];
+    state.color = state.color1;
+    state.color_mode = "color";
+    document.getElementById("color1Well").style.background = `rgb(${r},${g},${b})`;
+    sendLive({ color: state.color1 });
+  });
+
+  document.getElementById("effectSelect").addEventListener("change", (e) => {
+    const v = parseInt(e.target.value);
+    state.effect = v;
+    updateEffectMetaUI(v);
+    sendLive({ effect: v });
+  });
+
+  document.getElementById("boostSelect").addEventListener("change", (e) => {
+    const v = parseInt(e.target.value);
+    sendWhite(currentMireds, v);
+    toast(BOOST_TOASTS[v]);
+  });
+}
+
+function setColorMode(mode) {
+  currentMode = mode;
+  state.color_mode = mode;
+  activateModeTab(mode);
+  if (mode === "white") {
+    const boostVal = parseInt(document.getElementById("boostSelect").value) || 0;
+    sendWhite(currentMireds, boostVal);
+  } else {
+    const [r,g,b] = hexToRgb(document.getElementById("color1Picker").value);
+    state.color1 = [r, g, b, 0];
+    state.color = state.color1;
+    state.color_mode = "color";
+    sendLive({ color: state.color1 });
+  }
+}
+
+function activateModeTab(mode) {
+  document.getElementById("modeColorBtn").classList.toggle("active", mode === "color");
+  document.getElementById("modeWhiteBtn").classList.toggle("active", mode === "white");
+  document.getElementById("colorPane").classList.toggle("active", mode === "color");
+  document.getElementById("whitePane").classList.toggle("active", mode === "white");
+}
+
+function updateSliderFill(el) {
+  const pct = ((el.value - el.min) / (el.max - el.min)) * 100;
+  el.style.setProperty("--fill", pct + "%");
+}
+
+
+/* Presets: no UI — the REST API (/api/presets*) and ZCL Scenes mapping stay
+ * fully functional; only the Web UI surface was removed (2026-08 punch list). */
+
+async function loadEffects() {
+  try {
+    const d = await api("effects");
+    effects = d.effects || [];
+    const sel = document.getElementById("effectSelect");
+    sel.textContent = "";
+    effects.forEach(e => {
+      const opt = document.createElement("option");
+      opt.value = e.id;
+      opt.textContent = msg("{name}", {name: e.name});
+      sel.append(opt);
+    });
+    updateEffectMetaUI(state.effect);
+  } catch(e) {}
+}
+
+async function loadInfo() {
+  if (document.hidden) return;
+  try {
+    const d = await api("info");
+    document.getElementById("infoIP").textContent = msg("{ip}", {ip: d.ip || "—"});
+    const mins = Math.floor((d.uptime_seconds || 0) / 60);
+    const hrs = Math.floor(mins / 60);
+    document.getElementById("infoUptime").textContent = hrs > 0 ? msg("{h}h {m}m", {h: hrs, m: mins%60}) : msg("{m}m", {m: mins});
+    document.getElementById("diagUptime").textContent = fmtUptime(d.uptime_seconds || 0);
+    if (d.mac) deviceMac = d.mac;
+
+    // Diagnostics pane elements
+    document.getElementById("diagFwVer").textContent = msg("{version}", {version: d.firmware_version || "—"});
+    document.getElementById("diagBuildTime").textContent = msg("{date} {time}", {date: d.firmware_date || "", time: d.firmware_time || ""});
+    document.getElementById("diagIdfVer").textContent = msg("{version}", {version: d.idf_version || "—"});
+    document.getElementById("diagMac").textContent = msg("{mac}", {mac: d.mac || "—"});
+    document.getElementById("diagIp").textContent = msg("{ip}", {ip: d.ip || "—"});
+    document.getElementById("diagWifiInfo").textContent = d.wifi_rssi
+      ? msg("{ssid} ({rssi} dBm, Ch {channel})", {ssid: d.wifi_ssid || "—", rssi: d.wifi_rssi, channel: d.wifi_channel || "?"})
+      : msg("{ssid}", {ssid: d.wifi_ssid || "—"});
+    document.getElementById("diagHeap").textContent = msg("{kb} KB", {kb: Math.round((d.free_heap||0)/1024)});
+    document.getElementById("diagMinHeap").textContent = msg("{kb} KB", {kb: Math.round((d.min_free_heap||0)/1024)});
+    if (d.wifi_ssid) document.getElementById("wifiSsidDisplay").textContent = d.wifi_rssi
+      ? msg("{ssid} ({rssi} dBm)", {ssid: d.wifi_ssid, rssi: d.wifi_rssi})
+      : msg("{ssid}", {ssid: d.wifi_ssid});
+
+    if (d.flash_used_bytes && d.flash_total_bytes) {
+      const usedMb = (d.flash_used_bytes / (1024*1024)).toFixed(2);
+      const totalMb = (d.flash_total_bytes / (1024*1024)).toFixed(2);
+      const pct = Math.round((d.flash_used_bytes / d.flash_total_bytes) * 100);
+      document.getElementById("diagFlash").textContent = msg("{used} MB / {total} MB ({pct}%)", {used: usedMb, total: totalMb, pct: pct});
+    }
+
+    if (d.boot_metrics) {
+      document.getElementById("diagBootMetrics").textContent = msg("{led}ms / {start}ms / {ready}ms", {led: d.boot_metrics.led_init_ms||0, start: d.boot_metrics.wifi_start_ms||0, ready: d.boot_metrics.wifi_ready_ms||0});
+    }
+
+    // Thermal readout badge & status
+    if (d.thermal) renderThermal(d.thermal);
+  } catch(e) {}
+}
+
+function fmtUptime(secs) {
+  const d = Math.floor(secs / 86400), h = Math.floor(secs % 86400 / 3600),
+        m = Math.floor(secs % 3600 / 60), s = Math.floor(secs % 60);
+  if (d > 0) return msg("{d}d {h}h {m}m", {d: d, h: h, m: m});
+  if (h > 0) return msg("{h}h {m}m", {h: h, m: m});
+  if (m > 0) return msg("{m}m {s}s", {m: m, s: s});
+  return msg("{s}s", {s: s});
+}
+
+/* One thermal state, two places that show it: the Settings card and the Control tab
+   readout required by §6.2. Both are driven by the same 3s loadInfo() poll, so neither
+   needs a page refresh to stay current. */
+function renderThermal(t) {
+  const banner = document.getElementById("tempThrottleBanner");
+  let label, cls, cap, bannerText = null;
+
+  if (t.status === "fault") {
+    label = "FAULT";
+    cls = "badge-fault";
+    cap = msg("{pct}%", {pct: t.cap_pct !== undefined ? t.cap_pct : 75});
+    bannerText = "Sensor fault detected. Using fallback hardware safety limits.";
+  } else if (t.status === "throttling") {
+    label = "THROTTLING";
+    cls = "badge-throttling";
+    cap = msg("{pct}%", {pct: t.cap_pct});
+    bannerText = "Thermal throttling active. Brightness dynamically capped to protect internal electronics.";
+  } else {
+    label = "OK";
+    cls = "badge-ok";
+    cap = msg("{pct}%", {pct: t.cap_pct !== undefined ? t.cap_pct : 100});
+  }
+
+  const temp = (t.temp_c !== null && t.temp_c !== undefined) ? msg("{temp}°C", {temp: t.temp_c.toFixed(1)}) : "--°C";
+  // On a sensor fault there is no trustworthy reading to show.
+  const readoutText = (t.status === "fault") ? "FAULT" : temp;
+
+  [["tempReadoutVal","tempStatusBadge","tempCapVal"],
+   ["ctrlTempVal","ctrlTempBadge","ctrlTempCap"]].forEach(([vId, bId, cId]) => {
+    const v = document.getElementById(vId), b = document.getElementById(bId), c = document.getElementById(cId);
+    if (!v || !b || !c) return;
+    v.textContent = readoutText;
+    b.className = "thermal-status-badge " + cls;
+    b.textContent = label;
+    c.textContent = cap;
+  });
+
+  if (banner) {
+    banner.style.display = bannerText ? "block" : "none";
+    if (bannerText) banner.textContent = bannerText;
+  }
+}
+
+async function loadConfig() {
+  try {
+    const c = await api("config");
+    document.getElementById("deviceNameInput").value = c.device_name || "";
+    applyDeviceName(c.device_name);
+    document.getElementById("powerOnSelect").value = c.power_on_mode !== undefined ? c.power_on_mode : 0;
+    savedDevice = { name: (c.device_name || "").trim(), pwr: parseInt(document.getElementById("powerOnSelect").value) };
+    bindDeviceAutosave();
+    document.getElementById("enclosureSelect").value = c.enclosure || "pla";
+
+    // IP Mode
+    const staticEn = c.static_ip_enabled == 1;
+    document.getElementById("ipModeDhcp").checked = !staticEn;
+    document.getElementById("ipModeStatic").checked = staticEn;
+    document.getElementById("staticIpInput").value = c.static_ip || "";
+    document.getElementById("netmaskInput").value = c.netmask || "";
+    document.getElementById("gatewayInput").value = c.gateway || "";
+    document.getElementById("dnsInput").value = c.dns || "";
+    savedWifi = { staticEn: staticEn, ...staticIpFields() };
+    toggleIpMode();
+
+    // Thermal Mode
+    const customTherm = c.therm_mode == 1;
+    document.getElementById("thermModeProfile").checked = !customTherm;
+    document.getElementById("thermModeCustom").checked = customTherm;
+    document.getElementById("custThreshInput").value = clampCustThresh(c.custom_thresh);
+    savedThermal = { custom: customTherm, enclosure: document.getElementById("enclosureSelect").value,
+                     thresh: document.getElementById("custThreshInput").value };
+    toggleThermMode();
+  } catch(e) {}
+}
+
+/* A card's "Saved" or "Couldn't save" note, beside its title. */
+const saveNoteTimers = {};
+function showSaveNote(id, text, isError) {
+  const n = document.getElementById(id);
+  clearTimeout(saveNoteTimers[id]);
+  n.textContent = text;
+  n.classList.toggle("err", !!isError);
+  n.classList.add("show");
+  if (!isError) saveNoteTimers[id] = setTimeout(() => n.classList.remove("show"), 2000);
+}
+
+function toggleIpMode() {
+  // The Save button sits inside this container: only static addresses wait for it.
+  const isStatic = document.getElementById("ipModeStatic").checked;
+  document.getElementById("staticIpContainer").style.display = isStatic ? "block" : "none";
+}
+
+function toggleThermMode() {
+  // The two modes are mutually exclusive, so show only the field that applies —
+  // matching toggleIpMode(). Disabling alone is too weak a signal to read as "exclusive".
+  const isCustom = document.getElementById("thermModeCustom").checked;
+  document.getElementById("enclosureContainer").style.display = isCustom ? "none" : "block";
+  document.getElementById("custThreshContainer").style.display = isCustom ? "block" : "none";
+  document.getElementById("enclosureSelect").disabled = isCustom;
+  document.getElementById("custThreshInput").disabled = !isCustom;
+}
+
+/* The Lamp card saves itself: the menu on change, the name a moment after
+ * typing stops, or at once on Done, Enter or leaving the field. The header
+ * and the tab title follow the name as it is typed. */
+const NAME_SAVE_PAUSE_MS = 1000;
+let savedDevice = { name: "", pwr: 0 };
+let nameSaveTimer = null;
+let deviceSaveBusy = false;
+let deviceSaveAgain = false;
+/* True from a keystroke until the user leaves the field. Read at the moment
+ * of use, since a reply can arrive after the user has started typing again. */
+let nameEditing = false;
+function showDeviceNote(text, isError) { showSaveNote("deviceSaveNote", text, isError); }
+/* Armed only once loadConfig() has the lamp's values: a save before that
+ * would send a guessed Power-On Behavior over the real one. */
+let deviceAutosaveBound = false;
+function bindDeviceAutosave() {
+  if (deviceAutosaveBound) return;
+  deviceAutosaveBound = true;
+  const nameEl = document.getElementById("deviceNameInput");
+  nameEl.addEventListener("input", () => {
+    nameEditing = true;
+    deviceSaveAgain = false;  // the pause timer below carries this edit
+    applyDeviceName(nameEl.value.trim() || savedDevice.name);
+    clearTimeout(nameSaveTimer);
+    nameSaveTimer = setTimeout(saveDeviceConfig, NAME_SAVE_PAUSE_MS);
+  });
+  /* blur as well as change: change does not fire when the text ends where it began. */
+  const doneWithName = () => { nameEditing = false; saveDeviceConfig(); };
+  nameEl.addEventListener("change", doneWithName);
+  nameEl.addEventListener("blur", doneWithName);
+  nameEl.addEventListener("keydown", (e) => { if (e.key === "Enter") nameEl.blur(); });
+  document.getElementById("powerOnSelect").addEventListener("change", saveDeviceConfig);
+}
+/* The body that would save the Lamp card now, or null when there is nothing
+ * to send. The lamp keeps its old name when sent an empty one (CW-13g). */
+function deviceSaveBody() {
+  const name = document.getElementById("deviceNameInput").value.trim();
+  const pwr = parseInt(document.getElementById("powerOnSelect").value);
+  if (!name || (name === savedDevice.name && pwr === savedDevice.pwr)) return null;
+  return { device_name: name, power_on_mode: pwr };
+}
+function deviceUnsaved() {
+  return deviceAutosaveBound && deviceSaveBody() !== null;
+}
+async function saveDeviceConfig() {
+  clearTimeout(nameSaveTimer);
+  nameSaveTimer = null;
+  /* One save at a time; an edit made meanwhile goes in the next one. */
+  if (deviceSaveBusy) { deviceSaveAgain = true; return; }
+  const nameEl = document.getElementById("deviceNameInput");
+  const pwrEl = document.getElementById("powerOnSelect");
+  /* Once the user is done with the field, tidy it: an emptied one gets the
+   * saved name back rather than show a name the lamp does not have. */
+  if (!nameEditing) nameEl.value = nameEl.value.trim() || savedDevice.name;
+  if (!nameEl.value.trim()) applyDeviceName(savedDevice.name);
+  const body = deviceSaveBody();
+  if (!body) return;
+  deviceSaveBusy = true;
+  try {
+    await apiPost("config", body);
+  } catch(e) {
+    deviceSaveBusy = false;
+    showDeviceNote("Couldn't save. Try again", true);
+    /* A newer edit came in meanwhile: try that rather than drop it. Leaving the
+     * field fires change and blur both, so a queue holding the same values is
+     * no new edit, and resending it would only fail again. */
+    const next = deviceSaveAgain && deviceSaveBody();
+    deviceSaveAgain = false;
+    if (next && (next.device_name !== body.device_name || next.power_on_mode !== body.power_on_mode)) {
+      saveDeviceConfig();
+      return;
+    }
+    pwrEl.value = savedDevice.pwr;
+    /* Keep what is being typed (leaving the field tries again); once the user
+     * is done, show the name the lamp still has. */
+    if (!nameEditing) {
+      nameEl.value = savedDevice.name;
+      applyDeviceName(savedDevice.name);
+    }
+    return;
+  }
+  deviceSaveBusy = false;
+  savedDevice = { name: body.device_name, pwr: body.power_on_mode };
+  showDeviceNote("Saved", false);
+  if (deviceSaveAgain) { deviceSaveAgain = false; saveDeviceConfig(); }
+}
+
+/* Device name is the user's label for this lamp — reflect it everywhere it is referenced
+   rather than leaving the hardcoded brand name in the header and the modal copy. */
+function applyDeviceName(name) {
+  const trimmed = name && name.trim();
+  const label = trimmed ? msg("{name}", {name: trimmed}) : "Alurix Smart Lamp Kit";
+  const shown = document.getElementById("deviceNameDisplay");
+  shown.textContent = label;
+  document.title = label;
+  document.getElementById("rebootModalText").textContent = msg("Are you sure you want to reboot {name}? Wi-Fi connection will be temporarily lost during restart.", {name: shown.textContent});
+  document.getElementById("resetModalText").textContent = msg("Warning: This will erase all Wi-Fi credentials, device settings, and custom presets on {name}, then reboot to the setup portal.", {name: shown.textContent});
+}
+
+/* ---- Wi-Fi card ----------------------------------------------------------
+ * Choosing DHCP saves at once; a static address waits for its Save button,
+ * since a half-typed one would strand the lamp at its next restart. */
+let savedWifi = null;
+function staticIpFields() {
+  const v = (id) => document.getElementById(id).value.trim();
+  return { ip: v("staticIpInput"), netmask: v("netmaskInput"), gateway: v("gatewayInput"), dns: v("dnsInput") };
+}
+function wifiUnsaved() {
+  if (!savedWifi || !document.getElementById("ipModeStatic").checked) return false;
+  if (!savedWifi.staticEn) return true;
+  const now = staticIpFields();
+  return ["ip", "netmask", "gateway", "dns"].some((k) => now[k] !== savedWifi[k]);
+}
+function ipModeChanged() {
+  toggleIpMode();
+  if (!document.getElementById("ipModeStatic").checked) saveDhcp();
+}
+async function saveDhcp() {
+  if (!savedWifi || !savedWifi.staticEn) return;
+  try {
+    await apiPost("config", { static_ip_enabled: 0 });
+  } catch(e) {
+    document.getElementById("ipModeStatic").checked = true;
+    toggleIpMode();
+    toast(msg("Couldn't save Wi-Fi settings: {reason}", {reason: e.message}));
+    return;
+  }
+  savedWifi.staticEn = false;
+  showSaveNote("wifiSaveNote", "Saved", false);
+}
+
+async function saveWifiConfig() {
+  const { ip, netmask, gateway, dns } = staticIpFields();
+  const ipv4Regex = /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
+  if (!ipv4Regex.test(ip)) {
+    toast("Invalid Static IP Address");
+    return;
+  }
+  if (!ipv4Regex.test(netmask)) {
+    toast("Invalid Subnet Mask");
+    return;
+  }
+  if (!ipv4Regex.test(gateway)) {
+    toast("Invalid Gateway Address");
+    return;
+  }
+  if (!ipv4Regex.test(dns)) {
+    toast("Invalid Primary DNS Address");
+    return;
+  }
+  try {
+    await apiPost("config", { static_ip_enabled: 1, static_ip: ip, netmask: netmask, gateway: gateway, dns: dns });
+  } catch(e) {
+    toast(msg("Couldn't save Wi-Fi settings: {reason}", {reason: e.message}));
+    return;
+  }
+  savedWifi = { staticEn: true, ip: ip, netmask: netmask, gateway: gateway, dns: dns };
+  toast("Static IP settings saved");
+}
+
+/* The firmware applies at most 75 °C (THERMAL_CUSTOM_MAX_TEMP, BUG-471), and a
+ * number input's max does not stop a typed value. */
+function clampCustThresh(v) { return Math.min(75, Math.max(40, parseInt(v) || 60)); }
+
+/* ---- Thermal card --------------------------------------------------------
+ * The preset choice and its enclosure save at once; a custom threshold waits
+ * for its Save button, so a half-typed number is never applied. */
+let savedThermal = null;
+function thermalUnsaved() {
+  if (!savedThermal || !document.getElementById("thermModeCustom").checked) return false;
+  return !savedThermal.custom || document.getElementById("custThreshInput").value !== savedThermal.thresh;
+}
+function thermModeChanged() {
+  toggleThermMode();
+  if (!document.getElementById("thermModeCustom").checked) saveThermalProfile();
+}
+async function saveThermalProfile() {
+  if (!savedThermal) return;
+  const enclosure = document.getElementById("enclosureSelect").value;
+  if (!savedThermal.custom && enclosure === savedThermal.enclosure) return;
+  try {
+    await apiPost("config", { therm_mode: 0, enclosure: enclosure });
+  } catch(e) {
+    document.getElementById("thermModeProfile").checked = !savedThermal.custom;
+    document.getElementById("thermModeCustom").checked = savedThermal.custom;
+    document.getElementById("enclosureSelect").value = savedThermal.enclosure;
+    toggleThermMode();
+    toast(msg("Couldn't save thermal settings: {reason}", {reason: e.message}));
+    return;
+  }
+  savedThermal.custom = false;
+  savedThermal.enclosure = enclosure;
+  showSaveNote("thermalSaveNote", "Saved", false);
+}
+
+async function saveThermalConfig() {
+  const threshInput = document.getElementById("custThreshInput");
+  const thresh = clampCustThresh(threshInput.value);
+  threshInput.value = thresh;
+  try {
+    await apiPost("config", { therm_mode: 1, custom_thresh: thresh });
+  } catch(e) {
+    toast(msg("Couldn't save thermal settings: {reason}", {reason: e.message}));
+    return;
+  }
+  if (savedThermal) { savedThermal.custom = true; savedThermal.thresh = threshInput.value; }
+  toast("Custom threshold saved");
+}
+
+/* ---- Update Wi-Fi Network flow (BUG-194) --------------------------------
+ * Rides the firmware's existing endpoints: GET /api/wifi/scan and
+ * POST /api/wifi/connect (which saves credentials and reboots with the
+ * first-boot failure fallback armed — a bad password lands the lamp back
+ * in the setup portal AP rather than leaving it unreachable). */
+let deviceMac = "";
+let wifiPickedSsid = "";
+
+function openWifiModal() {
+  wifiPickedSsid = "";
+  document.getElementById("wifiPassInput").value = "";
+  wifiShowStep("scan");
+  document.getElementById("wifiModal").classList.add("show");
+  wifiScanNetworks();
+}
+function hideWifiModal() { document.getElementById("wifiModal").classList.remove("show"); }
+
+function wifiShowStep(step) {
+  ["Scan","Pass","Confirm","Done"].forEach(s => {
+    document.getElementById("wifiStep" + s).style.display =
+      (s.toLowerCase() === step) ? "block" : "none";
+  });
+  if (step === "pass") setTimeout(() => document.getElementById("wifiPassInput").focus(), 100);
+  if (step === "confirm") document.getElementById("wifiConfirmText").textContent = msg("The lamp will save the new credentials and reboot to join {ssid}.", {ssid: wifiPickedSsid});
+}
+
+function wifiScanNote(text, color) {
+  const note = document.createElement("div");
+  note.style.cssText = "text-align:center;padding:10px;font-size:.85rem;color:" + color;
+  note.textContent = text;
+  return note;
+}
+
+function wifiNetRow(n) {
+  const bars = n.rssi > -55 ? "▂▄▆█" : n.rssi > -70 ? "▂▄▆" : "▂▄";
+  const row = document.createElement("button");
+  row.className = "btn btn-secondary";
+  row.style.cssText = "justify-content:space-between;margin-top:8px;";
+  row.addEventListener("click", () => wifiPick(n.ssid));
+  const name = document.createElement("span");
+  name.style.cssText = "overflow:hidden;text-overflow:ellipsis;";
+  name.textContent = msg("{ssid}", {ssid: n.ssid});
+  const signal = document.createElement("span");
+  signal.style.cssText = "color:var(--text-dim);font-size:.75rem;flex-shrink:0;";
+  signal.textContent = msg("{bars} {rssi} dBm", {bars: bars, rssi: n.rssi});
+  row.append(name, signal);
+  return row;
+}
+
+async function wifiScanNetworks() {
+  const loading = document.getElementById("wifiScanLoading");
+  const list = document.getElementById("wifiScanList");
+  loading.style.display = "block";
+  list.style.display = "none";
+  try {
+    const d = await api("wifi/scan");
+    const nets = d.networks || [];
+    list.textContent = "";
+    if (nets.length === 0) list.append(wifiScanNote("No networks found.", "var(--warning)"));
+    nets.forEach(n => list.append(wifiNetRow(n)));
+  } catch(e) {
+    list.textContent = "";
+    list.append(wifiScanNote("Scan failed.", "var(--danger)"));
+  }
+  loading.style.display = "none";
+  list.style.display = "block";
+}
+
+function wifiPick(ssid) {
+  wifiPickedSsid = ssid;
+  document.getElementById("wifiPassLabel").textContent = msg("Password for {ssid}", {ssid: ssid});
+  document.getElementById("wifiPassInput").value = "";
+  wifiShowStep("pass");
+}
+
+async function wifiConnect() {
+  const btn = document.getElementById("wifiConnectBtn");
+  btn.disabled = true;
+  btn.textContent = "Saving…";
+  try {
+    await apiPost("wifi/connect", {
+      ssid: wifiPickedSsid,
+      password: document.getElementById("wifiPassInput").value
+    });
+  } catch(e) {
+    /* CW-16: An explicit HTTP 4xx/5xx error (e.g. 409 while an OTA download
+     * is running, or 400 validation error) means the lamp refused the request
+     * and did NOT reboot — surface the refusal instead of showing the reboot
+     * goodbye screen. Only a dropped socket (no httpStatus) means the reboot
+     * already started. */
+    if (e && e.httpStatus) {
+      btn.disabled = false;
+      btn.textContent = "Update & Reboot";
+      toast(msg("Couldn't update Wi-Fi: {reason}", {reason: e.message}));
+      refreshUpdateStatus();
+      return;
+    }
+  }
+  btn.disabled = false;
+  btn.textContent = "Update & Reboot";
+  document.getElementById("wifiDoneText").textContent = msg("The lamp is rebooting and joining {ssid}.", {ssid: wifiPickedSsid});
+  const suffix = (deviceMac || "").replace(/:/g, "").slice(-4).toLowerCase();
+  document.getElementById("wifiDoneHint").textContent = suffix
+    ? msg("This page will lose its connection. If the lamp's address changes, find it at http://alurix-{suffix}.local or check your router's device list.", {suffix: suffix})
+    : "This page will lose its connection. If the lamp's address changes, find it at http://alurix-xxxx.local or check your router's device list.";
+  wifiShowStep("done");
+}
+
+function showRebootModal() { document.getElementById("rebootModal").classList.add("show"); }
+function hideRebootModal() { document.getElementById("rebootModal").classList.remove("show"); }
+async function confirmReboot() {
+  hideRebootModal();
+  try {
+    await apiPost("reboot", {});
+    toast("Rebooting lamp...");
+  } catch(e) {
+    /* BUG-347: refused (409) while a firmware update is downloading. */
+    toast(msg("Couldn't reboot: {reason}", {reason: e.message}));
+    refreshUpdateStatus();
+  }
+}
+
+function showResetModal() { document.getElementById("resetModal").classList.add("show"); }
+function hideResetModal() { document.getElementById("resetModal").classList.remove("show"); }
+
+/* Every dialog: focus moves in when it opens and back when it closes, the page behind is
+ * inert and does not scroll, and Escape closes it the way its Cancel would. */
+const MODAL_CLOSE = { rebootModal: hideRebootModal, resetModal: hideResetModal, wifiModal: hideWifiModal };
+let modalOpener = null;
+function watchModal(backdrop) {
+  new MutationObserver(() => {
+    const open = backdrop.classList.contains("show");
+    document.querySelector(".app").inert = open;
+    document.body.style.overflow = open ? "hidden" : "";
+    if (open) {
+      if (!modalOpener) modalOpener = document.activeElement;
+      const first = [...backdrop.querySelectorAll("button, input")].find((el) => el.offsetParent !== null && !el.disabled);
+      if (first) first.focus();
+    } else if (modalOpener) {
+      modalOpener.focus();
+      modalOpener = null;
+    }
+  }).observe(backdrop, { attributes: true, attributeFilter: ["class"] });
+}
+Object.keys(MODAL_CLOSE).forEach((id) => watchModal(document.getElementById(id)));
+document.addEventListener("keydown", (e) => {
+  const open = document.querySelector(".modal-backdrop.show");
+  if (e.key === "Escape" && open) MODAL_CLOSE[open.id]();
+});
+async function confirmReset() {
+  hideResetModal();
+  try {
+    await apiPost("factory_reset", { confirm: true });
+    toast("Factory resetting...");
+  } catch(e) {
+    toast(msg("Couldn't reset: {reason}", {reason: e.message}));
+    refreshUpdateStatus();
+  }
+}
+
+async function fetchLogs() {
+  try {
+    const r = await fetch("/api/log");
+    const txt = await r.text();
+    document.getElementById("eventLogBox").textContent = txt ? msg("{log}", {log: txt}) : "No log entries.";
+  } catch(e) { document.getElementById("eventLogBox").textContent = "Failed to load logs."; }
+}
+
+async function downloadLogs() {
+  /* BUG-357: save a support bundle as a file instead of opening the raw
+   * /api/log in a tab. The log is what matters; info and update status are
+   * best-effort and read "unavailable" when their fetch fails. */
+  const grab = (p, as) => fetch(p).then(r => r.ok ? r[as]() : Promise.reject(new Error("HTTP " + r.status)));
+  try {
+    const [info, upd, log] = await Promise.all([
+      grab("/api/info", "json").catch(() => null),
+      grab("/api/update/status", "json").catch(() => null),
+      grab("/api/log", "text")
+    ]);
+    const i = info || {}, t = i.thermal || {}, na = "unavailable";
+    const v = (x) => (x === undefined || x === null) ? na : x;
+    const now = new Date();
+    const stamp = now.toISOString().replace(/[-:]/g, "").replace(/T(\d{4}).*$/, "-$1");
+    const mac = (i.mac || "").replace(/:/g, "").slice(-4).toLowerCase() || "lamp";
+    const text = [
+      "Alurix Smart Lamp Kit: support bundle",
+      "Saved: " + now.toISOString(),
+      "Firmware: " + v(i.firmware_version) + " (" + v(i.firmware_date) + " " + v(i.firmware_time) + ", IDF " + v(i.idf_version) + ")",
+      "MAC: " + v(i.mac),
+      "IP: " + v(i.ip) + "  Wi-Fi: " + v(i.wifi_ssid) + " ch" + v(i.wifi_channel) + " " + v(i.wifi_rssi) + " dBm",
+      "Uptime: " + v(i.uptime_seconds) + " s",
+      "Heap: " + v(i.free_heap) + " free, " + v(i.min_free_heap) + " min",
+      "Thermal: " + v(t.status) + " " + v(t.temp_c) + " \u00b0C cap " + v(t.cap_pct) + "%",
+      "Core dump: " + (i.coredump === undefined ? "n/a" : i.coredump),
+      "",
+      "=== UPDATE STATUS ===",
+      upd ? JSON.stringify(upd, null, 2) : na,
+      "",
+      "=== EVENT LOG ===",
+      log
+    ].join("\n");
+    const url = URL.createObjectURL(new Blob([text], {type: "text/plain"}));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "alurix-" + mac + "-" + stamp + ".log";
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    toast(msg("Saved {file}", {file: a.download}));
+  } catch(e) {
+    toast(msg("Couldn't download logs: {reason}", {reason: e.message}));
+  }
+}
+
+/* ---- OTA update client (BUG-11 / BUG-31 — ota-architecture §3.2, D6) ----
+ * The firmware owns all policy (daily cap, strictly-newer gate, dismissal
+ * persistence); this UI only renders /api/update/status and pushes the
+ * four user intents: check, dismiss, install, cancel.
+ *
+ * BUG-354: an install that is already running — started from another tab,
+ * another phone, or before a reload — is rendered from install.state on
+ * every status refresh, not only from the click that started it.
+ * BUG-347: while it runs, Reboot Lamp / Factory Reset / Update Wi-Fi are
+ * disabled here and refused (409) by the firmware; Cancel Update is the
+ * way out. BUG-356: after the 2nd retry the card says so, and the
+ * engine's 3-minute give-up lands as a plain failure with Try Again. */
+let updStatus = null;
+let updCheckPollTimer = null;
+let updInstallPollTimer = null;
+let updElapsedTimer = null;
+let updElapsedBase = null;   /* {sec, at}: device-reported elapsed + when we read it */
+
+const INSTALL_ACTIVE_STATES = ["connecting", "downloading", "verifying", "complete"];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function fmtAgo(sec) {
+  if (sec === null || sec === undefined || sec < 0) return "never";
+  if (sec < 60) return "just now";
+  const m = Math.floor(sec / 60);
+  if (m < 60) return m === 1 ? "1 minute ago" : msg("{n} minutes ago", {n: m});
+  const h = Math.floor(m / 60);
+  if (h < 24) return h === 1 ? "1 hour ago" : msg("{n} hours ago", {n: h});
+  const d = Math.floor(h / 24);
+  return d === 1 ? "1 day ago" : msg("{n} days ago", {n: d});
+}
+
+/* True when the status document describes a download that is running in
+ * this boot, or a verified image waiting for its reboot. */
+function installActive(st) {
+  if (!st) return false;
+  const inst = st.install || {};
+  return !!st.reboot_pending || INSTALL_ACTIVE_STATES.includes(inst.state);
+}
+
+/* BUG-347: the three actions that would abandon a running download. The
+ * firmware refuses them with 409 regardless; disabling them here is so the
+ * user is told before, not after. */
+function setSystemActionsLocked(locked) {
+  ["rebootBtn", "resetBtn", "updateWifiBtn"].forEach(id => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.disabled = locked;
+    b.title = locked ? "Unavailable while a firmware update is downloading" : "";
+  });
+}
+
+function tickElapsed() {
+  const el = document.getElementById("updElapsed");
+  if (!el || !updElapsedBase) return;
+  const sec = Math.max(0, Math.round(updElapsedBase.sec + (Date.now() - updElapsedBase.at) / 1000));
+  el.textContent = msg("{sec} s elapsed", {sec: sec});
+}
+
+function showInstallProgressUI() {
+  document.getElementById("updAvailableBox").style.display = "none";
+  document.getElementById("updProgressBox").style.display = "block";
+  document.getElementById("updCheckBtn").disabled = true;
+  document.getElementById("updError").style.display = "none";
+  setSystemActionsLocked(true);
+  if (!updElapsedBase) updElapsedBase = { sec: 0, at: Date.now() };
+  /* Ticks locally between polls: during the transfer every 4 KB flash
+   * erase stalls the single core, so status polls answer late — the
+   * counter is what shows the page is alive (BUG-347). */
+  if (!updElapsedTimer) updElapsedTimer = setInterval(tickElapsed, 1000);
+  tickElapsed();
+}
+
+function hideInstallProgressUI() {
+  document.getElementById("updProgressBox").style.display = "none";
+  document.getElementById("updCheckBtn").disabled = false;
+  setSystemActionsLocked(false);
+  clearInterval(updElapsedTimer);
+  updElapsedTimer = null;
+  updElapsedBase = null;
+  const bar = document.getElementById("updProgressBar");
+  bar.classList.remove("indeterminate", "stalled");
+}
+
+function renderUpdateStatus(st) {
+  updStatus = st;
+
+  // Banner (D6.2)
+  const banner = document.getElementById("updateBanner");
+  if (st.banner && st.available) {
+    document.getElementById("updateBannerVer").textContent = msg("{version}", {version: st.available.version});
+    document.getElementById("updateBannerSummary").textContent = msg("{summary}", {summary: st.available.summary || ""});
+    banner.classList.add("show");
+  } else {
+    banner.classList.remove("show");
+  }
+
+  // Settings card
+  document.getElementById("updCurrentVer").textContent = msg("{version}", {version: st.current_version || "—"});
+  document.getElementById("updLastCheck").textContent = fmtAgo(st.last_check_age_sec);
+
+  // BUG-354: a download already in flight (other tab, reload, other phone)
+  // renders as the live progress card, never as an Install button.
+  if (installActive(st)) {
+    showInstallProgressUI();
+    renderInstallProgress(st);
+    startInstallPoll();
+    return;
+  }
+
+  const availBox = document.getElementById("updAvailableBox");
+  const resultLine = document.getElementById("updResultLine");
+  const errBox = document.getElementById("updError");
+
+  if (st.update_available && st.available) {
+    document.getElementById("updNewVer").textContent = msg("{version}", {version: st.available.version});
+    document.getElementById("updSummary").textContent = msg("{summary}", {summary: st.available.summary || ""});
+    const mb = st.available.size ? (st.available.size / (1024*1024)).toFixed(2) : "";
+    const day = st.available.released_at ? st.available.released_at.slice(0, 10) : "";
+    document.getElementById("updMeta").textContent =
+      mb && day ? msg("{mb} MB · released {day}", {mb: mb, day: day})
+      : mb ? msg("{mb} MB", {mb: mb})
+      : day ? msg("Released {day}", {day: day})
+      : "";
+    availBox.style.display = "block";
+    resultLine.style.display = "none";
+  } else {
+    availBox.style.display = "none";
+    if (st.check_state === "ok") {
+      resultLine.textContent = "You're up to date.";
+      resultLine.style.display = "block";
+    } else {
+      resultLine.style.display = "none";
+    }
+  }
+
+  if (st.check_state === "error" && st.error) {
+    errBox.textContent = msg("{error}", {error: st.error});
+    errBox.style.display = "block";
+  } else if (!updInstallPollTimer) {
+    errBox.style.display = "none";
+  }
+}
+
+async function refreshUpdateStatus() {
+  try {
+    const st = await api("update/status");
+    renderUpdateStatus(st);
+    return st;
+  } catch(e) { return null; }
+}
+
+async function checkForUpdates(force) {
+  const btn = document.getElementById("updCheckBtn");
+  const errBox = document.getElementById("updError");
+  if (force) { btn.disabled = true; btn.textContent = "Checking…"; }
+  let st = null;
+  try {
+    st = await apiPost("update/check", { force: !!force });
+    renderUpdateStatus(st);
+  } catch(e) {
+    /* BUG-354: the check may have been refused while an install runs —
+     * the status document still says so. */
+    st = await refreshUpdateStatus();
+    /* BUG-345 / BUG-491: api() rejects with the device's own reason; show it
+     * after the status refresh (which clears #updError when the prior check
+     * was ok) unless an active install card took over. */
+    if (force) {
+      if (!installActive(st)) {
+        errBox.textContent = msg("Couldn't start the update check: {reason}", {reason: e.message});
+        errBox.style.display = "block";
+      }
+      btn.disabled = installActive(st);
+      btn.textContent = "Check for Updates";
+    }
+    return;
+  }
+  // Poll until the background check settles (fetch runs in its own task).
+  if (st && st.check_state === "checking") {
+    let polls = 0;
+    clearInterval(updCheckPollTimer);
+    updCheckPollTimer = setInterval(async () => {
+      const s = await refreshUpdateStatus();
+      polls++;
+      if (!s || s.check_state !== "checking" || polls > 20) {
+        clearInterval(updCheckPollTimer);
+        updCheckPollTimer = null;
+        if (force && !installActive(s)) { btn.disabled = false; btn.textContent = "Check for Updates"; }
+        if (force && s && s.check_state === "ok" && !s.update_available) toast("You're up to date");
+      }
+    }, 2000);
+  } else if (force) {
+    if (!installActive(st)) btn.disabled = false;
+    btn.textContent = "Check for Updates";
+    if (st && st.check_state === "ok" && !st.update_available) toast("You're up to date");
+  }
+}
+
+async function dismissUpdate() {
+  if (!updStatus || !updStatus.available) return;
+  try {
+    const st = await apiPost("update/dismiss", { version: updStatus.available.version });
+    renderUpdateStatus(st);
+    toast("Update hidden until a newer version is available.");
+  } catch(e) { toast(msg("Couldn't dismiss update: {reason}", {reason: e.message})); }
+}
+
+function goToUpdateCard() {
+  showTab("settings");
+  const card = document.getElementById("cardUpdate");
+  if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderInstallProgress(st) {
+  const inst = st.install || {};
+  const bar = document.getElementById("updProgressBar");
+  const text = document.getElementById("updStatusText");
+  const detail = document.getElementById("updProgressDetail");
+  const pct = (inst.progress_pct !== undefined && inst.progress_pct >= 0) ? inst.progress_pct : 0;
+  const retries = inst.retry_count || 0;
+  const mb = x => (x / (1024*1024)).toFixed(2);
+  const done = mb(inst.bytes_downloaded), total = mb(inst.bytes_total);
+  const bytes = inst.bytes_total ? msg("{done} MB of {total} MB", {done: done, total: total}) : "";
+  const terminal = st.reboot_pending || inst.state === "complete" || inst.state === "error";
+
+  bar.style.width = pct + "%";
+  /* Nothing to measure yet (TLS connect, headers) — sweep instead of
+   * sitting at 0 % looking frozen (BUG-347). */
+  bar.classList.toggle("indeterminate", inst.state === "connecting" && !inst.bytes_downloaded && !terminal);
+  bar.classList.toggle("stalled", retries >= 2 && !terminal);
+  if (typeof inst.elapsed_sec === "number" && inst.elapsed_sec >= 0) {
+    updElapsedBase = { sec: inst.elapsed_sec, at: Date.now() };
+  }
+
+  if (st.reboot_pending || inst.state === "complete") {
+    bar.style.width = "100%";
+    text.textContent = "Update installed. Rebooting\u2026";
+    detail.textContent = "This page reloads when the lamp is back.";
+  } else if (inst.state === "verifying") {
+    text.textContent = "Verifying download…";
+    detail.textContent = bytes;
+  } else if (retries >= 2) {
+    /* BUG-356: say what is happening instead of counting silently. */
+    text.textContent = msg("Connection problem, still trying (attempt {n})…", {n: retries + 1});
+    detail.textContent = !inst.retry_cause ? bytes
+      : inst.bytes_total ? msg("Last error: {cause} · {done} MB of {total} MB", {cause: inst.retry_cause, done: done, total: total})
+      : msg("Last error: {cause}", {cause: inst.retry_cause});
+  } else if (inst.state === "downloading") {
+    text.textContent = msg("Downloading update\u2026 {pct}%", {pct: pct});
+    detail.textContent = !retries ? bytes
+      : inst.bytes_total ? msg("{done} MB of {total} MB · retry {n}", {done: done, total: total, n: retries})
+      : msg("retry {n}", {n: retries});
+  } else {
+    text.textContent = "Connecting to the update server…";
+    detail.textContent = "The lamp dims once the download starts.";
+  }
+}
+
+/* BUG-356: the engine's give-up ("No progress for 3 min after N attempts:
+ * <cause>") and a user cancel read as plain sentences; anything else is the
+ * engine's own message. The running firmware is untouched in every case
+ * (D6.5). */
+function installErrorText(inst) {
+  const err = inst.error;
+  if (!err) return "Update failed: download error.";
+  if (/^No progress for/.test(err)) {
+    const m = err.match(/after (\d+) attempts/);
+    return m
+      ? msg("Update failed: couldn't reach the update server after {n} attempts.", {n: m[1]})
+      : "Update failed: couldn't reach the update server.";
+  }
+  if (/canceled/i.test(err)) return "Update canceled.";
+  return msg("Update failed: {reason} The lamp keeps running its current firmware.", {reason: err});
+}
+
+function waitForReboot() {
+  // The lamp reboots into the new firmware and runs its 30 s boot
+  // validation; keep trying to reload until it answers again.
+  const tryReload = async () => {
+    try {
+      const r = await fetch("/api/state", { cache: "no-store" });
+      if (r.ok) { location.reload(); return; }
+    } catch(e) {}
+    setTimeout(tryReload, 3000);
+  };
+  setTimeout(tryReload, 8000);
+}
+
+/* One poll loop, shared by the click that starts an install and by a page
+ * that finds one already running (BUG-354). */
+function startInstallPoll() {
+  if (updInstallPollTimer) return;
+  const errBox = document.getElementById("updError");
+  updInstallPollTimer = setInterval(async () => {
+    let st = null;
+    try { st = await api("update/status"); } catch(e) { return; /* device busy/rebooting */ }
+    renderInstallProgress(st);
+    const inst = st.install || {};
+    if (st.reboot_pending || inst.state === "complete") {
+      clearInterval(updInstallPollTimer);
+      updInstallPollTimer = null;
+      waitForReboot();
+    } else if (inst.state === "error") {
+      // Download failure leaves the running firmware untouched (D6.5) —
+      // plain error, controls restored, Try Again resumes nothing: it
+      // starts a fresh install (the engine resumes only within one).
+      clearInterval(updInstallPollTimer);
+      updInstallPollTimer = null;
+      hideInstallProgressUI();
+      const canceled = /canceled/i.test(inst.error || "");
+      const installBtn = document.getElementById("updInstallBtn");
+      installBtn.disabled = false;
+      installBtn.textContent = canceled ? "Install Update" : "Try Again";
+      if (st.update_available) document.getElementById("updAvailableBox").style.display = "block";
+      errBox.textContent = installErrorText(inst);
+      errBox.style.display = "block";
+    } else if (inst.state === "idle" && !st.reboot_pending) {
+      // Nothing running any more and no terminal state to show — the
+      // status was reset under us; fall back to the plain card.
+      clearInterval(updInstallPollTimer);
+      updInstallPollTimer = null;
+      hideInstallProgressUI();
+      refreshUpdateStatus();
+    }
+  }, 1000);
+}
+
+async function cancelUpdate() {
+  const b = document.getElementById("updCancelBtn");
+  b.disabled = true;
+  b.textContent = "Canceling…";
+  try {
+    await apiPost("update/cancel", {});
+    /* The poll loop sees the engine's "canceled" error and restores the card. */
+  } catch(e) {
+    toast(msg("Couldn't cancel: {reason}", {reason: e.message}));
+  }
+  b.disabled = false;
+  b.textContent = "Cancel";
+}
+
+async function installUpdate() {
+  const btn = document.getElementById("updInstallBtn");
+  btn.disabled = true;
+  const errBox = document.getElementById("updError");
+  errBox.style.display = "none";
+
+  /* A banner offer restored from a previous boot carries no download
+   * details — the firmware only installs from a FRESH successful check.
+   * Refresh first (forced: the daily cap must not block an explicit
+   * install click). BUG-355: one transient failure must not be the end
+   * of it — retry the forced check up to three times (2 s, 4 s) before
+   * saying so, and say it as an action, with the reason underneath. */
+  if (!updStatus || updStatus.check_state !== "ok") {
+    btn.textContent = "Verifying update…";
+    let cur = null;
+    let lastErr = "";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await sleep(2000 * attempt);
+      try {
+        cur = await apiPost("update/check", { force: true });
+        let polls = 0;
+        while (cur && cur.check_state === "checking" && polls < 20) {
+          await sleep(2000);
+          cur = await refreshUpdateStatus();
+          polls++;
+        }
+        if (cur && cur.check_state === "ok") break;
+        lastErr = (cur && cur.error) || "";
+      } catch(e) {
+        lastErr = e.message;
+        cur = null;
+      }
+    }
+    if (!cur || cur.check_state !== "ok" || !cur.update_available) {
+      btn.disabled = false;
+      btn.textContent = "Install Update";
+      errBox.textContent = "";
+      if (cur && cur.check_state === "ok") {
+        errBox.textContent = "This update is no longer offered.";
+      } else {
+        errBox.append("Couldn't reach the update server. Check the lamp's internet connection and try again.");
+        const why = document.createElement("div");
+        why.className = "muted";
+        why.style.marginTop = "4px";
+        why.textContent = lastErr ? msg("{reason}", {reason: lastErr}) : "No answer from the lamp.";
+        errBox.append(why);
+      }
+      errBox.style.display = "block";
+      return;
+    }
+    renderUpdateStatus(cur);
+    if (installActive(cur)) return;   /* someone else started it meanwhile */
+    btn.textContent = "Install Update";
+    btn.disabled = true;
+  }
+
+  try {
+    const r = await fetch("/api/update/install", { method: "POST" });
+    const st = await r.json();
+    if (!r.ok || st.status !== "installing") {
+      if (r.status === 409 && installActive(st)) {
+        /* BUG-354: it is already running (other tab / other phone) — show it. */
+        renderUpdateStatus(st);
+        return;
+      }
+      btn.disabled = false;
+      errBox.textContent = st && st.error ? msg("Couldn't start the update: {reason}", {reason: st.error}) : "Couldn't start the update.";
+      errBox.style.display = "block";
+      return;
+    }
+  } catch(e) {
+    btn.disabled = false;
+    errBox.textContent = "Couldn't reach the lamp to start the update.";
+    errBox.style.display = "block";
+    return;
+  }
+
+  updElapsedBase = { sec: 0, at: Date.now() };
+  showInstallProgressUI();
+  renderInstallProgress({ install: { state: "connecting" } });
+  startInstallPoll();
+}
+
+function rgbToHex(r,g,b) { return "#" + [r,g,b].map(x => x.toString(16).padStart(2,"0")).join(""); }
+function hexToRgb(hex) { const m = hex.match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i); return m ? [parseInt(m[1],16), parseInt(m[2],16), parseInt(m[3],16)] : [0,0,0]; }
+function toast(text) { const t = document.getElementById("toast"); t.textContent = text; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 2000); }
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Build products — every generated artifact of the PlatformIO / ESP-IDF /
+# ESPHome builds. Mirrors the private repo's rules for the exported paths.
+.pio/
+build/
+.esphome/
+managed_components/
+sdkconfig.old
+firmware/*/sdkconfig
+firmware/*/sdkconfig.*
+!firmware/*/sdkconfig.defaults
+!firmware/*/sdkconfig.bootloader
+firmware/*/src/version.h
+firmware/*/version.txt
+firmware/tests/host/build/
+__pycache__/
+.DS_Store

@@ -1,0 +1,60 @@
+name: Bug report
+description: Report unexpected behavior or a problem in the firmware
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Security issue?** Please do not open a public issue. Follow [SECURITY.md](https://github.com/alurix3d/alurix-smartlampkit-firmware/blob/main/SECURITY.md) to report vulnerabilities privately."
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: Firmware
+      description: Which firmware was running on the lamp when the problem happened?
+      options:
+        - Setup Portal
+        - Local Wi-Fi Control
+        - ESPHome
+        - Zigbee
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version
+      description: Shown on the lamp's web page, in Home Assistant, or in your Zigbee coordinator.
+      placeholder: e.g., 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: How was this firmware installed?
+      options:
+        - Preinstalled or downloaded via the Setup Portal
+        - Over-the-air update
+        - flash.alurix.io
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the steps needed to trigger the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: Describe what you expected the lamp or firmware to do.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Describe what actually happened, and paste any relevant logs. Remove Wi-Fi names, passwords, and IP addresses before posting.
+    validations:
+      required: true

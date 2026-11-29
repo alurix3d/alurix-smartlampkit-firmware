@@ -1,0 +1,52 @@
+menu "Smart Lamp Setup Portal"
+
+    config SMARTLAMP_MANIFEST_URL
+        string "Firmware manifest URL"
+        default "https://ota.alurix.io/manifest.json"
+        help
+            HTTPS URL to the firmware manifest JSON file.
+            The setup portal fetches this to discover available firmware
+            binaries for on-demand download during provisioning.
+
+            The default is portal contract v1 (ota-architecture.md 3.1) and
+            is frozen into every shipped device. Bench/test builds override
+            it back to the staging bucket via the sdkconfig.test overlay;
+            check_shipped_config.py rejects a shipped config whose value is
+            anything but the default.
+
+    config SMARTLAMP_AP_TIMEOUT_SEC
+        int "AP inactivity timeout (seconds)"
+        default 300
+        help
+            Time in seconds before the Setup Portal tears down the AP if no
+            HTTP activity is detected. Set to 0 to disable the timeout.
+            Tearing down the AP improves STA download speeds.
+
+    config SMARTLAMP_DHCP_FORCE_UNICAST
+        bool "Answer DHCP with unicast even when the client sets the broadcast flag"
+        default y
+        help
+            BUG-327. The ESP32-C6 softAP does not buffer group-addressed
+            frames for a dozing station (measured: ~90% loss), and lwIP's
+            DHCP server honours the client's BOOTP broadcast flag, so a
+            client that sets it and dozes loses its OFFER/ACK and never
+            completes DHCP. With this on, the portal clears the flag in
+            lwIP's DHCP post-parse hook so every reply takes the unicast,
+            TIM-buffered path. A deliberate RFC 2131 deviation; switch it
+            off here to get RFC behaviour back without a code change.
+
+    config SMARTLAMP_WIFI_MODEM_SLEEP
+        bool "Wi-Fi modem power save (WIFI_PS_MIN_MODEM)"
+        default n
+        help
+            Let the Wi-Fi radio sleep between DTIM beacons (ESP-IDF
+            WIFI_PS_MIN_MODEM). Disabled by default for the same reason as in
+            custom-wifi (BUG-302): the lamp is mains-powered, and at a marginal
+            signal modem sleep turns the link into seconds-long inbound stalls.
+            The portal is the phase that still showed it (BUG-190): with power
+            save on, its STA reported an IP within 3 s of provisioning while the
+            address stayed unreachable from the LAN for ~60 s, which is what
+            made the portal's R2 downloads fail on the HIL bench. Only a
+            battery-powered variant would want this back on.
+
+endmenu

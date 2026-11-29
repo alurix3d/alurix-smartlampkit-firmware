@@ -1,0 +1,17 @@
+menu "Smart Lamp Zigbee"
+
+    config SMARTLAMP_ZB_TEST_CHANNEL_MASK
+        hex "Test-only Zigbee steering channel mask"
+        depends on SMARTLAMP_TEST_API
+        default 0x07fff800
+        help
+            BUG-463. Compile-time fallback channel mask for Zigbee BDB steering
+            on test-API builds only (0x07fff800 = all 2.4 GHz channels 11..26).
+            Runtime `TEST:ZB_CHANNEL <11..26|0>` writes `/littlefs/zb_test_ch`
+            and overrides this fallback across `zb_storage` erases and reboots.
+
+            Compiled out of production builds (`depends on SMARTLAMP_TEST_API`),
+            and `check_shipped_config.py` rejects any shipped sdkconfig that
+            sets this symbol.
+
+endmenu

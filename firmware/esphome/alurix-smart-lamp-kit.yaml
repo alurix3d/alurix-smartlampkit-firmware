@@ -1,0 +1,1282 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Alurix Smart Lamp Kit — Phase 1 ESPHome Firmware
+# Flashed into ota_0 in the factory bundle (deploy_factory.py); either OTA slot at runtime.
+
+substitutions:
+  # Metadata
+  dev_name: "alurix-smart-lamp-kit"
+  friendly_name: "Alurix Smart Lamp Kit"
+  # BUG-7 / D7.4: NEVER hand-type a release version here. build.sh derives
+  # the real value from the smartlamp-esphome-v* git tag and overrides this
+  # substitution (`esphome -s project_version …`). This default is a
+  # sentinel for bare `esphome config`/`compile` runs outside build.sh; a
+  # tag-exact build carries the bare X.Y.Z that the OTA manifest
+  # string-matches (see update: below).
+  project_version: "0.0.0-dev"
+
+  # All Manufacturer GPIO Wiring
+  pin_button: "GPIO1"          # User Tactile Switch
+  pin_ntc_adc: "GPIO3"         # NTC Thermistor ADC (ADC1_CH3 on ESP32-C6)
+  # GPIO9: Boot Button (Hardware logic)
+  # GPIO12: USB D- (Hardware logic)
+  # GPIO13: USB D+ (Hardware logic)
+  pin_status_led: "GPIO18"     # Blue Status LED
+  pin_led_data: "GPIO19"       # SK6812 RGBW Ring Data
+  # EN Pin: Hardware Reset
+
+  # Tuning & Limits
+  num_leds: "11"               # Total addressable LEDs
+
+  # NTC sample cadence. The §4.2 throttle moves the brightness cap +/-1% per
+  # sample, so this also sets how fast throttling and recovery ramp. EH-14:
+  # 2 s, REQ §4.1's default and the shared thermal_manager.c's THERMAL_POLL_MS,
+  # so all three runtime firmwares throttle at the same rate. BUG-215: the
+  # bench-only test overlay lowers it to make those dynamics testable.
+  thermal_sample_interval: "2s"
+
+  # BUG-277 (EH-OTA E2E): the managed update channel's manifest URL and
+  # check cadence, as substitutions so the BENCH can redirect them without
+  # touching this file. Production default is the frozen ota.alurix.io
+  # contract URL (BUG-251); the E2E suite builds the test overlay with
+  # `esphome -s ota_manifest_url http://<bench-ip>:8919/esphome/manifest.json`
+  # (deploy_test.py run esphome --test-api does this) so the update entity
+  # talks to the BUG-254 fault fixture. test_esphome_manifest_url.py fails
+  # if this default ever stops being the production URL, and the test
+  # overlay never carries a URL — the bench IP exists only per-run.
+  ota_manifest_url: "https://ota.alurix.io/esphome/manifest.json"
+  ota_check_interval: "6h"
+
+  # BUG-452: log every status LED edge (EH-69). The test overlay sets it true;
+  # production logs only the pattern changes.
+  status_led_log_edges: "false"
+
+esphome:
+  name: ${dev_name}
+  friendly_name: ${friendly_name}
+  name_add_mac_suffix: true
+  min_version: 2025.5.0
+  project:
+    name: "Alurix.RGBW Ring Light"
+    version: ${project_version}
+  # NOTE: After a clean build (rm -rf .esphome/build), copy CMakeLists.txt
+  # to .esphome/build/smart-lamp/src/CMakeLists.txt before compiling.
+  # This provides the REQUIRES esp_adc for lamp_adc_helper.h.
+  includes:
+    - lamp_nvs_helper.h
+    - lamp_adc_helper.h
+    - lamp_thermal_mock.h
+    - lamp_event_log_helper.h
+    - notification_manager.h
+    - notification_manager.c
+    - ../shared/include/lamp_nvs.h
+    - ../shared/include/lamp_events.h
+    - ../shared/include/lamp_boot_power.h
+    - ../shared/src/lamp_boot_power.c
+    - ../shared/include/lamp_nvs_migrate.h
+    - ../shared/src/lamp_nvs_migrate.c
+    # BUG-140 boot validation: the SHARED 3-strike counter module plus the C
+    # event_log shim it needs (this build has no event_log_lite.c). Files are
+    # copied flat into src/, so the module's #include "lamp_nvs.h" etc.
+    # resolve. The boot_validate external component calls into it at
+    # very-early setup priority.
+    - ../shared/include/event_log.h
+    - ../shared/include/lamp_boot_validate.h
+    - ../shared/src/lamp_boot_validate.c
+    # BUG-343: lamp_boot_validate.c renders its mark-valid failure through
+    # the shared error-string helper (this list is by name, not by component).
+    - ../shared/include/lamp_err_str.h
+    - ../shared/src/lamp_err_str.c
+    - lamp_event_log_shim.c
+    # BUG-27 shared boot counter + BUG-28 heap monitor: same NVS key and the
+    # same event-log lines as the three C firmwares, so /api/log-style
+    # diagnostics read identically whichever image is running.
+    - ../shared/include/lamp_boot_count.h
+    - ../shared/src/lamp_boot_count.c
+    - ../shared/include/lamp_heap_monitor.h
+    - ../shared/src/lamp_heap_monitor.c
+    # BUG-223: the shared NTC glitch filter (median per poll + confirm
+    # extremes across polls — BUG-221) and the shared thermal constants the
+    # ADC helper is measured against, so the two NTC paths cannot drift.
+    - ../shared/include/thermal_manager.h
+    - ../shared/include/thermal_filter.h
+    - ../shared/src/thermal_filter.c
+    # BUG-282 / BUG-248: reset-reason reporting. With the event log persisted
+    # (BUG-281) a watchdog reset now leaves "Reset reason: TASK_WDT (FAULT)"
+    # for the next boot to write — the record the silent reset never had.
+    - ../shared/include/lamp_reset_reason.h
+    - ../shared/src/lamp_reset_reason.c
+    # BUG-350: names for the OTA response codes the on_error hooks receive,
+    # and the cleaner that strips ANSI codes + the "[E][tag][task]: " prefix
+    # off the lines logger.on_message bridges into the event log.
+    - lamp_ota_err_name.h
+    - lamp_log_bridge.h
+    # EH-04 / EH-13: shared GPIO pin definitions, shared factory-reset storage
+    # erasure, and shared mired->RGBW color conversion.
+    - ../shared/include/lamp_gpio.h
+    - ../shared/include/lamp_reset.h
+    - ../shared/src/lamp_reset_storage.c
+    - ../shared/include/rgbw_types.h
+    - ../shared/include/color_math.h
+    - ../shared/src/color_math.c
+  on_boot:
+    - priority: 800
+      then:
+        - lambda: |-
+            // SH-18 / EH-10: the shared NVS schema migration, before anything
+            // below reads NVS (lamp_nvs_migrate.h's contract). lamp_littlefs
+            // mounted at BUS + 200, so its event-log lines persist.
+            lamp_nvs_migrate();
+
+            // Initialize the notification manager
+            notification_manager_init();
+
+            // Read the enclosure profile from NVS. The HA select is synced to it
+            // at priority 600, after the select's own setup (EH-01).
+            int nvs_temp = read_nvs_enclosure_temp();
+            id(max_temp_threshold) = nvs_temp;
+            
+            float nvs_offset = read_nvs_thermal_offset();
+            id(hardware_temp_offset) = nvs_offset;
+            
+            ESP_LOGI("main", "Thermal target: %d C", id(max_temp_threshold));
+            
+            std::string ssid = read_nvs_string(NVS_KEY_WIFI_SSID);
+            std::string pass = read_nvs_string(NVS_KEY_WIFI_PASS);
+            
+            if (ssid.length() > 0) {
+                ESP_LOGI("main", "Injecting configured Wi-Fi credentials from NVS");
+                wifi::global_wifi_component->save_wifi_sta(ssid, pass);
+            }
+            // Boot event — the lamp_littlefs component (BUS + 200) mounted the
+            // filesystem before any component ran (BUG-281: nothing did before
+            // it, and every write here was a silent no-op). SNTP not needed.
+            // BUG-27: the shared boot counter; BUG-28: the shared heap monitor.
+            uint32_t boot_count = lamp_boot_count_increment();
+            // Same "Boot #N (version)" shape as the three C firmwares. One "v"
+            // (BUG-342): ESPHOME_PROJECT_VERSION is the bare X.Y.Z build.sh injects.
+            esphome_event_log_write("boot", "ESPHome Boot #%lu (v%s)",
+                                    (unsigned long)boot_count, ESPHOME_PROJECT_VERSION);
+            // BUG-282 / BUG-248: why did we reset? Serial + event log, and the
+            // event log now survives to the next boot.
+            lamp_reset_reason_report();
+            if (!esphome_event_log_available()) {
+                // BUG-281: if the log is still unavailable here the mount
+                // failed — lamp_fs logged the code; say it once more, loudly.
+                ESP_LOGE("boot", "Persistent event log unavailable: LittleFS is not mounted (see lamp_fs)");
+            }
+            lamp_heap_monitor_start();
+    - priority: -100
+      then:
+        - lambda: |-
+            if (read_nvs_first_connect() == 1) {
+                ESP_LOGI("main", "First connect flag detected! Triggering celebration wipe.");
+                id(celebration_wipe).execute();
+            }
+    # ── Power-On Behavior (REQ §9.1) — decided BEFORE the light restores ──
+    # BUG-245: the light component restores its saved (lit) state in its own
+    # setup() and only afterwards did an on_boot hook turn it off, so "Always
+    # Off" flashed the lamp on every boot. Instead, pick the light's restore
+    # mode from the power-on select before its setup runs, and let ESPHome's
+    # own restore path produce the right first frame:
+    #   Always Off        → RESTORE_AND_OFF  (colour/brightness kept, starts dark)
+    #   Always On         → RESTORE_AND_ON   (colour/brightness kept, starts lit —
+    #                        same semantics as custom-wifi/zigbee, which keep
+    #                        the last brightness rather than forcing 100%)
+    #   Restore Last State→ RESTORE_DEFAULT_OFF (as configured on the light)
+    # Ordering this relies on: the power-on select is set up at HARDWARE (800)
+    # and LightState at HARDWARE - 1 (799); 799.5 sits between them, and reads
+    # the mode from NVS (EH-10) after the select's setup has written its
+    # initial option into power_on_behavior. If ESPHome ever changes that, the
+    # lambda logs an error and falls back to the old turn-off/turn-on call
+    # (final state still right, flash returns) — and the HIL "no lit frame"
+    # case catches it.
+    - priority: 799.5
+      then:
+        - lambda: |-
+            using esphome::light::LightRestoreMode;
+            // EH-10: dev_config/boot_pwr, shared with custom-wifi and zigbee,
+            // is the only store of this setting. Assigned unconditionally: the
+            // select's own setup (800) has already run its on_value with
+            // options[0], "Always Off".
+            id(power_on_behavior) =
+                lamp_boot_power_to_esphome_select(read_nvs_boot_power());
+            auto *light = id(ring_light);
+            const int mode = id(power_on_behavior);   // 0 off, 1 on, 2 restore
+            const char *mode_name = (mode == 0) ? "always off"
+                                  : (mode == 1) ? "always on" : "restore";
+            if (light->is_ready()) {
+                // Ordering assumption broken — see the comment above.
+                ESP_LOGE("power_on", "Light already set up before power-on hook; "
+                         "applying %s late (BUG-245 flash may be visible)", mode_name);
+                if (mode == 0)      { light->turn_off().perform(); }
+                else if (mode == 1) { light->turn_on().perform(); }
+                return;
+            }
+            LightRestoreMode rm = LightRestoreMode::LIGHT_RESTORE_DEFAULT_OFF;
+            if (mode == 0)      rm = LightRestoreMode::LIGHT_RESTORE_AND_OFF;
+            else if (mode == 1) rm = LightRestoreMode::LIGHT_RESTORE_AND_ON;
+            light->set_restore_mode(rm);
+            ESP_LOGI("power_on", "Power-on behavior: %s (light restore mode %d)",
+                     mode_name, (int) rm);
+    - priority: 600
+      then:
+        - lambda: |-
+            // EH-10: publish_state(), not select.set_index — a control call
+            // would run set_action and write boot_pwr back on every boot,
+            // turning a Zigbee "toggle" (shown here as Restore) into restore.
+            id(power_mode_select).publish_state((size_t) id(power_on_behavior));
+            // EH-01 / SH-17: dev_config/enclosure (written by the setup portal,
+            // custom-wifi and the select's set_action) is the only store of the
+            // enclosure profile. TemplateSelect::setup() runs at HARDWARE (800)
+            // AFTER the priority-800 hook above (same priority, registered
+            // later) and publishes initial_option "PLA", whose on_value resets
+            // max_temp_threshold to 60, so re-read NVS here rather than trusting
+            // that global. publish_state(), not make_call(): on_value sets the
+            // threshold, and set_action (the NVS write) does not run.
+            const bool high_temp = read_nvs_enclosure_temp() >= (int) THERMAL_TARGET_HI;
+            id(enclosure_profile).publish_state(high_temp ? "High Temp (PETG/ABS/ASA)" : "PLA");
+            // The light has restored by now. RESTORE_AND_OFF/ON also force the
+            // *saved* on/off state on every write, which would make a later
+            // switch to "Restore Last State" restore the wrong thing — so hand
+            // the light back its configured mode for the rest of this boot.
+            id(ring_light)->set_restore_mode(
+                esphome::light::LightRestoreMode::LIGHT_RESTORE_DEFAULT_OFF);
+
+esp32:
+  board: esp32-c6-devkitc-1
+  variant: ESP32C6
+  framework:
+    type: esp-idf
+    version: recommended
+    advanced:
+      # BUG-140 / ota-architecture §5 (D9.1): sets
+      # CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE and defines USE_OTA_ROLLBACK,
+      # which suppresses ESPHome's boot-time auto-mark — safe_mode's
+      # boot_is_good_after (30 s below) then calls
+      # esp_ota_mark_app_valid_cancel_rollback(), the spec's crash-free
+      # criterion. (Default is true in ESPHome 2026.4.4; stated explicitly
+      # because the OTA safety model depends on it.)
+      enable_ota_rollback: true
+    # BUG-429: trust our own root bundle, not ESP-IDF's "common" selection,
+    # which includes Sectigo's AAA Certificate Services, the root that
+    # cross-signs the compromised eMudhra intermediates. OTA here is TLS + md5,
+    # so a forged ota.alurix.io certificate meant arbitrary firmware.
+    # alurix_ca_bundle.pem is that selection minus AAA (firmware/scripts/
+    # ca_bundle.py). ESPHome applies these after its own CMN default, so they
+    # win. The path is relative to the generated project,
+    # .esphome/build/alurix-smart-lamp-kit/, which build.sh pins; CI's
+    # `ca_bundle.py check-build` fails if the built bundle is anything else.
+    sdkconfig_options:
+      CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN: n
+      CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL: n
+      CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE: y
+      CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE: y
+      CONFIG_MBEDTLS_CUSTOM_CERTIFICATE_BUNDLE_PATH: '"../../../../shared/certs/alurix_ca_bundle.pem"'
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [smart_lamp_light, boot_validate, lamp_littlefs]
+
+# BUG-281: mount the `littlefs` partition (persistent event log, REQ §13.3)
+# before any other component runs — ESPHome's ESP-IDF framework does not do
+# this itself, and until this component existed every event-log write on
+# the ESPHome build was a silent no-op (see components/lamp_littlefs).
+lamp_littlefs:
+
+# BUG-140: shared 3-strike boot-fail counter (see components/boot_validate).
+boot_validate:
+
+preferences:
+  flash_write_interval: 5s
+
+logger:
+  # BUG-350: bridge ERROR-level lines from the components whose failures
+  # otherwise leave no record — the update entity's manifest fetch ("Failed
+  # to fetch manifest from <url>"), the HTTP/TLS client, both OTA transports,
+  # the RMT LED driver's setup (BUG-350 item 3), the LittleFS mount — into
+  # the persistent event log as "[<tag>] <message>". An ALLOW-list, on
+  # purpose: the wifi component's lines can carry the SSID (§5 privacy rule),
+  # and the thermal lambda writes its own once-per-transition lines.
+  on_message:
+    level: ERROR
+    then:
+      - lambda: |-
+          static const char *const BRIDGED_TAGS[] = {
+              "http_request", "ota", "esphome.ota", "update", "safe_mode",
+              "esp32_rmt_led_strip", "smart_lamp", "boot_validate", "lamp_fs",
+              "esp-tls", "HTTP_CLIENT", "transport_base", "esp_https_ota",
+          };
+          bool bridged = false;
+          for (const char *t : BRIDGED_TAGS) {
+              // Prefix match: "http_request" covers .update / .ota / .idf.
+              if (strncmp(tag, t, strlen(t)) == 0) { bridged = true; break; }
+          }
+          if (!bridged) return;
+          // `message` is the RENDERED line — ANSI colour codes plus the
+          // "[E][tag:123][task]: " prefix the event log already carries as
+          // its own [tag]. Strip both (lamp_log_bridge.h) so the body, URL
+          // included, is what lands. Runs inside the logger's callback:
+          // esphome_event_log_write() must not log (it does not).
+          char body[128];
+          esphome_event_log_write(tag, "%s", lamp_log_bridge_clean(message, body, sizeof(body)));
+
+globals:
+  # EH-10: set from dev_config/boot_pwr at boot (on_boot 799.5), not from
+  # ESPHome's private preferences — a choice made before this build reverts
+  # to the shared NVS value, as the enclosure did (EH-01).
+  - id: power_on_behavior
+    type: int
+    restore_value: no
+    initial_value: '2'
+  - id: max_temp_threshold
+    type: int
+    initial_value: '60'  # BUG-96: Match THERMAL_TARGET_PLA = 60°C
+  - id: hardware_temp_offset
+    type: float
+    initial_value: '-1.38'  # BUG-96: Rev-B calibration offset (was -3.92 V1 value)
+  - id: thermal_brightness_cap
+    type: float
+    initial_value: '1.0'
+  # BUG-18 / REQ §10.4: flash writes stall the CPU while lit LEDs keep
+  # heating — an active OTA transfer caps render output to ≤20%. The
+  # effective cap is min(thermal, ota); the user's chosen brightness is
+  # untouched (same silent-call pattern as the thermal throttle).
+  - id: ota_transfer_cap
+    type: float
+    initial_value: '1.0'
+  - id: is_actively_throttling
+    type: bool
+    initial_value: 'false'
+  - id: thermistor_ok
+    type: bool
+    initial_value: 'true'
+  # BUG-223: the CONFIRMED (2-poll) thermistor fault, distinct from the raw
+  # per-poll classification above — HA's "Thermistor Fault" sensor and the
+  # once-per-transition event-log line read this one.
+  - id: thermistor_fault_confirmed
+    type: bool
+    initial_value: 'false'
+  # BUG-282: last quarter crossing logged for the current OTA transfer.
+  - id: ota_progress_quarter
+    type: int
+    initial_value: '0'
+
+# APIs and Interactivity
+time:
+  - platform: sntp
+    id: sntp_time
+
+api:
+  reboot_timeout: 0s
+  homeassistant_services: true
+  services:
+    - service: play_notification
+      variables:
+        effect: string
+        r: int
+        g: int
+        b: int
+        w: int
+        brightness: int
+        duration_ms: int
+        priority: int
+      then:
+        - lambda: |-
+            ESP_LOGI("notify", "Service called: effect=%s r=%d g=%d b=%d w=%d bri=%d dur=%d pri=%d",
+                     effect.c_str(), r, g, b, w, brightness, duration_ms, priority);
+            int fx = notification_effect_from_name(effect.c_str());
+            if (fx < 0) {
+                ESP_LOGW("notify", "Unknown effect: %s", effect.c_str());
+                return;
+            }
+            // EH-09: Clamp HA service parameters before casting to narrow integer types
+            int r_clamped   = std::clamp((int)r, 0, 255);
+            int g_clamped   = std::clamp((int)g, 0, 255);
+            int b_clamped   = std::clamp((int)b, 0, 255);
+            int w_clamped   = std::clamp((int)w, 0, 255);
+            int bri_clamped = std::clamp((int)brightness, 0, 255);
+            int pri_clamped = std::clamp((int)priority, (int)NOTIFY_PRIORITY_MIN, (int)NOTIFY_PRIORITY_MAX);
+            int dur_clamped = std::clamp((int)duration_ms, 0, (int)NOTIFY_MAX_DURATION_MS);
+            notify_rgbw_t color = {
+                (uint8_t)r_clamped, (uint8_t)g_clamped, (uint8_t)b_clamped, (uint8_t)w_clamped
+            };
+            notification_manager_set(
+                (uint8_t)pri_clamped, color,
+                (notify_effect_t)fx, (uint8_t)bri_clamped,
+                (uint32_t)dur_clamped
+            );
+    - service: clear_notification
+      variables:
+        priority: int
+      then:
+        - lambda: |-
+            if (priority <= 0) {
+                notification_manager_clear_all();
+            } else {
+                int pri_clamped = std::clamp((int)priority, (int)NOTIFY_PRIORITY_MIN, (int)NOTIFY_PRIORITY_MAX);
+                notification_manager_clear((uint8_t)pri_clamped);
+            }
+
+# First-Boot Celebration Wipe (§4.1)
+# ⚠️  SYNC WARNING — This animation must be visually identical across all
+#     three firmwares.  Canonical C implementation lives in:
+#     firmware/shared/src/demo_animation.c → demo_animation_first_connect_wipe()
+#     If you change one, update the other!
+#
+# Implemented as a script so it does NOT appear in the HA effect picker.
+# Called from on_boot when first_connect flag is detected.
+script:
+  # BUG-18: apply the effective brightness cap (min of thermal and OTA)
+  # immediately, without waiting for the next NTC sample. Same silent-call
+  # discipline as the §4.2 throttle: HA slider and NVS keep the user's
+  # value; only the physical output dims.
+  - id: apply_effective_cap
+    then:
+      - lambda: |-
+          float eff_cap = std::min(id(thermal_brightness_cap), id(ota_transfer_cap));
+          if (id(ring_light)->current_values.is_on()) {
+              float user_bri = id(ring_light)->remote_values.get_brightness();
+              float capped_bri = user_bri * eff_cap;
+              if (capped_bri > eff_cap) capped_bri = eff_cap;
+              // At cap 100% a running fade already ends at the user's
+              // brightness; a zero-length resend would cut it short.
+              const bool fade_needs_no_cap = eff_cap >= 1.0f && id(ring_light)->is_transformer_active();
+              if (eff_cap > 0.0f && !fade_needs_no_cap && capped_bri != id(ring_light)->current_values.get_brightness()) {
+                  auto call = id(ring_light)->make_call();
+                  call.set_transition_length(0);
+                  call.set_brightness(capped_bri);
+                  call.set_state(true);
+                  call.set_publish(false);
+                  call.set_save(false);
+                  call.perform();
+              }
+          }
+
+  - id: celebration_wipe
+    then:
+      - lambda: |-
+          // Mirror of demo_animation_first_connect_wipe() from shared/src/demo_animation.c
+          // All timing and color values must match the C implementation exactly.
+          auto *output = static_cast<esphome::smart_lamp::SmartLampRGBWLight *>(id(ring_light)->get_output());
+          const int NUM = output->size();
+          const uint8_t BRI = 127;  // 50% brightness across entire sequence
+
+          // EH-08: Force local_brightness_ = 255 during the wipe so ESPColorView
+          // does not zero pixel writes when ring_light booted OFF, and push each
+          // frame synchronously via write_state() because delay() blocks loopTask.
+          output->set_local_brightness(255);
+
+          // ---- Phase 1: Warm white cumulative wipe — 600ms total ----
+          uint32_t ms_warm = 600 / NUM;
+          if (ms_warm < 10) ms_warm = 10;
+
+          // BUG-164: start from black, matching the C implementation's opening
+          // led_strip_clear(). Without this the wipe painted over whatever the
+          // light component had already restored — so on ESPHome the first-boot
+          // celebration began on a lit ring while Custom Wi-Fi and Zigbee began
+          // dark. Caught by test_celebration_esphome_consistency.py.
+          for (int i = 0; i < NUM; i++) (*output)[i] = Color(0, 0, 0, 0);
+          output->write_state(id(ring_light));
+
+          for (int i = 0; i < NUM; i++) {
+              (*output)[i] = Color(BRI / 4, 0, 0, BRI);
+              output->write_state(id(ring_light));
+              delay(ms_warm);
+          }
+          delay(100);  // pause after warm wipe
+
+          // ---- Phase 2: Rainbow cumulative wipe — 500ms total ----
+          uint32_t ms_rain = 500 / NUM;
+          if (ms_rain < 10) ms_rain = 10;
+
+          for (int i = 0; i < NUM; i++) {
+              // HSV→RGB matching demo_animation.c hsv_to_rgb()
+              uint16_t hue = (uint16_t)(i * 360 / NUM);
+              uint8_t region = (hue / 60) % 6;
+              uint8_t frac = (uint8_t)((hue % 60) * 255 / 60);
+              uint8_t p = 0;  // s=255 → (v*(255-s)/255) = 0
+              uint8_t q = (uint8_t)((uint16_t)BRI * (255 - ((uint16_t)255 * frac / 255)) / 255);
+              uint8_t t = (uint8_t)((uint16_t)BRI * (255 - ((uint16_t)255 * (255 - frac) / 255)) / 255);
+              uint8_t r, g, b;
+              switch (region) {
+                  case 0: r = BRI; g = t;   b = p; break;
+                  case 1: r = q;   g = BRI; b = p; break;
+                  case 2: r = p;   g = BRI; b = t; break;
+                  case 3: r = p;   g = q;   b = BRI; break;
+                  case 4: r = t;   g = p;   b = BRI; break;
+                  default:r = BRI; g = p;   b = q; break;
+              }
+              (*output)[i] = Color(r, g, b, 0);
+              output->write_state(id(ring_light));
+              delay(ms_rain);
+          }
+          delay(75);  // pause after rainbow wipe
+
+          // ---- Phase 3: Blackout — 500ms ----
+          for (int i = 0; i < NUM; i++) (*output)[i] = Color(0, 0, 0, 0);
+          output->write_state(id(ring_light));
+          delay(500);
+
+          // ---- Phase 4: Warm white flash — 800ms ----
+          for (int i = 0; i < NUM; i++) (*output)[i] = Color(BRI / 4, 0, 0, BRI);
+          output->write_state(id(ring_light));
+          delay(800);
+
+          // All off
+          for (int i = 0; i < NUM; i++) (*output)[i] = Color(0, 0, 0, 0);
+          output->write_state(id(ring_light));
+
+          // Restore ring_light's post-boot state (e.g. if it booted ON) and local_brightness_
+          output->update_state(id(ring_light));
+          output->write_state(id(ring_light));
+
+          ESP_LOGI("demo", "Celebration wipe complete");
+          clear_nvs_first_connect();
+
+# Notification render loop — polls at ~30 FPS and pushes active
+# notification pixel data directly to the LED strip output buffer.
+interval:
+  # BUG-452 / REQ §8: the blue status LED. Slow blink (1 Hz: 500 ms on,
+  # 500 ms off) while Wi-Fi is not connected, connecting at boot or lost
+  # later; off once connected. Same patterns as custom-wifi and the portal
+  # (status_led.c STATUS_LED_SLOW_BLINK / STATUS_LED_OFF); this image has no
+  # AP, so §8's 4 Hz AP blink never applies. Polled rather than driven from
+  # wifi: on_disconnect, which fires only after a first connect and would
+  # leave the boot-time connecting state dark. Drives the gpio output, the
+  # pin's only owner: a light call per toggle would log and save prefs. The
+  # 10 s factory-reset flash writes the same pin directly; both run on
+  # loopTask and that handler blocks until esp_restart(), so they never
+  # interleave. test_esphome_status_led.py runs this lambda; EH-69/70 read
+  # its lines from serial.
+  - interval: 500ms
+    then:
+      - lambda: |-
+          static bool lit = false;
+          static int shown = -1;  // pattern last logged: 0 off, 1 slow blink
+          const bool connected = wifi::global_wifi_component != nullptr &&
+                                 wifi::global_wifi_component->is_connected();
+          if ((connected ? 0 : 1) != shown) {
+              shown = connected ? 0 : 1;
+              ESP_LOGI("status_led", "%s", connected
+                       ? "Status LED: off (Wi-Fi connected)"
+                       : "Status LED: slow blink (Wi-Fi not connected)");
+          }
+          const bool want = connected ? false : !lit;
+          if (want) {
+              id(status_led_out)->turn_on();
+          } else {
+              id(status_led_out)->turn_off();
+          }
+          // EH-69: the test build logs every edge with the device clock, so
+          // the bench measures the period from serial (lines carry no time).
+          if (${status_led_log_edges} && want != lit) {
+              ESP_LOGI("status_led", "Status LED edge: %s t=%u",
+                       want ? "on" : "off", (unsigned) millis());
+          }
+          lit = want;
+
+  # The notification render loop described above interval:.
+  - interval: 33ms
+    then:
+      - lambda: |-
+          static bool was_active = false;
+          static esphome::light::ESPColorCorrection notify_corr;
+          bool is_active = notification_manager_is_active();
+          auto *state = id(ring_light);
+          auto *output = static_cast<esphome::light::AddressableLight *>(
+              state->get_output());
+
+          if (!is_active) {
+              if (was_active) {
+                  // Notification just ended. Re-enable effect loop and redraw normal light state!
+                  ESP_LOGI("notify", "Notification expired. Restoring normal light state.");
+                  state->enable_loop();
+                  output->update_state(state);
+                  output->write_state(state);
+                  output->schedule_show();
+                  was_active = false;
+              }
+              return;
+          }
+          // EH-09: Keep LightState::loop() disabled while a notification overlay
+          // owns the LED buffer so active effects do not overwrite notification frames.
+          state->disable_loop();
+          was_active = true;
+
+          int num = output->size();
+          if (num > 11) num = 11;
+
+          // EH-09 (CW-13 parity): the render applies the notification's own
+          // brightness — "0" follows the lamp while it is on, full while it is
+          // off — so the only other scale is the thermal/OTA cap.
+          uint8_t lamp_bri = 0;
+          if (state->remote_values.is_on()) {
+              lamp_bri = std::max<uint8_t>(1, esphome::light::to_uint8_scale(
+                                                  state->remote_values.get_brightness()));
+          }
+
+          // Render into a temporary RGBW buffer (11 LEDs × 4 bytes = 44 bytes)
+          uint8_t buf[11 * 4];
+          if (!notification_manager_render(buf, num, lamp_bri)) return;
+
+          // EH-09: a dedicated ESPColorCorrection instead of the light's own,
+          // whose local brightness is the lamp's level (0 while it is off):
+          // writing through that one dimmed a notification twice, and blanked
+          // it entirely on an off lamp.
+          #ifdef USE_LIGHT_GAMMA_LUT
+          notify_corr.set_gamma_table(state->get_gamma_table());
+          #endif
+          float eff_cap = std::min(id(thermal_brightness_cap), id(ota_transfer_cap));
+          notify_corr.set_local_brightness(esphome::light::to_uint8_scale(eff_cap));
+
+          // Write rendered pixels to the light output and flush immediately
+          for (int i = 0; i < num; i++) {
+              auto view = (*output)[i];
+              view.raw_set_color_correction(&notify_corr);
+              view = esphome::Color(
+                  buf[i * 4 + 0],   // R
+                  buf[i * 4 + 1],   // G
+                  buf[i * 4 + 2],   // B
+                  buf[i * 4 + 3]    // W
+              );
+          }
+          output->write_state(state);
+
+# BUG-18 / REQ §10.4: both OTA transports dim to ≤20% for the transfer.
+# Success ends in a reboot (cap state resets with it); on_error restores
+# BEFORE the restart press so the lamp un-dims even if the restart stalls.
+ota:
+  - platform: esphome
+    on_begin:
+      - lambda: |-
+          id(ota_transfer_cap) = 0.20f;
+          id(ota_progress_quarter) = 0;
+          esphome_event_log_write("update", "OTA transfer started (esphome) - LEDs capped to 20%%");
+          ESP_LOGI("bug18", "OTA dim engaged (cap 20%%)");
+      - script.execute: apply_effective_cap
+    on_progress:
+      - lambda: |-
+          // BUG-282 (BUG-263 parity): quarter crossings, so a transfer that
+          // dies leaves its last known progress in the persistent log.
+          int q = (int)(x / 25.0f);
+          if (q > id(ota_progress_quarter) && q >= 1 && q <= 4) {
+              id(ota_progress_quarter) = q;
+              esphome_event_log_write("update", "OTA transfer %d%%", q * 25);
+          }
+    on_error:
+      - lambda: |-
+          id(ota_transfer_cap) = 1.0f;
+          // BUG-350: x is the OTAResponseTypes code (OTAErrorTrigger is
+          // Trigger<uint8_t>) — the one fact that survives the reboot below.
+          esphome_event_log_write("update", "OTA transfer failed: %s (0x%02X) - LED cap restored",
+                                  lamp_esphome_ota_err_name(x), (unsigned)x);
+          ESP_LOGI("bug18", "OTA dim restored (cap 100%%)");
+      - script.execute: apply_effective_cap
+      - button.press: restart_btn
+  # BUG-224 / ota-architecture.md §3.3: backend for the managed update
+  # entity below. Writes to the inactive OTA slot; with
+  # enable_ota_rollback (above) the bootloader flips back on a failed
+  # boot, and safe_mode's boot_is_good_after marks the image valid —
+  # same rollback model as the esphome OTA platform (BUG-140).
+  - platform: http_request
+    id: ota_http
+    on_begin:
+      - lambda: |-
+          id(ota_transfer_cap) = 0.20f;
+          id(ota_progress_quarter) = 0;
+          esphome_event_log_write("update", "OTA transfer started (http) - LEDs capped to 20%%");
+          ESP_LOGI("bug18", "OTA dim engaged (cap 20%%)");
+      - script.execute: apply_effective_cap
+    on_progress:
+      - lambda: |-
+          int q = (int)(x / 25.0f);
+          if (q > id(ota_progress_quarter) && q >= 1 && q <= 4) {
+              id(ota_progress_quarter) = q;
+              esphome_event_log_write("update", "OTA transfer %d%%", q * 25);
+          }
+    on_state_change:
+      - lambda: |-
+          // BUG-282: the transfer's terminal states (the error case carries
+          // its code on the on_error line below).
+          if (state == ota::OTA_COMPLETED) {
+              esphome_event_log_write("update", "OTA transfer complete - rebooting into the new image");
+          } else if (state == ota::OTA_ABORT) {
+              esphome_event_log_write("update", "OTA transfer aborted");
+          }
+    on_error:
+      - lambda: |-
+          id(ota_transfer_cap) = 1.0f;
+          esphome_event_log_write("update", "OTA transfer failed: %s (0x%02X) - LED cap restored",
+                                  lamp_esphome_ota_err_name(x), (unsigned)x);
+          ESP_LOGI("bug18", "OTA dim restored (cap 100%%)");
+      - script.execute: apply_effective_cap
+
+# BUG-224: shared HTTP client for the update check + OTA download.
+# TLS against ota.alurix.io uses the certificate bundle set under esp32:
+# above (alurix_ca_bundle.pem, BUG-429); verify_ssl stays at its default (true).
+#
+# BUG-371: watchdog_timeout is required, not tuning. The OTA download runs on
+# loopTask, and `timeout` (4.5 s) bounds each transport read — not the HTTP
+# call around it. esp_http_client_open() is DNS + connect + TLS handshake,
+# esp_http_client_fetch_headers() and esp_http_client_read() loop over
+# partial reads, and each pass may wait the full 4.5 s. On a weak link, where
+# a response arrives in pieces, one call outlasts the 5 s task watchdog and
+# the lamp fault-resets mid-update (HIL run 35172787492). With this set, the
+# component raises the watchdog to 30 s around its blocking calls only, and
+# a dead link still fails the update at the 4.5 s read timeout.
+http_request:
+  watchdog_timeout: 30s
+
+# ── Managed update channel (BUG-224, §3.3) ────────────────────────────────
+# HA surfaces its standard update card from this entity. The manifest is
+# ESPHome's own dialect (manifest_dialects.esphome_manifest, D7.1): the
+# device compares the manifest's `version` against the compiled-in
+# ESPHOME_PROJECT_VERSION by STRING EQUALITY, which is why build.sh injects
+# the bare X.Y.Z from the release tag (BUG-7/D7.4). Until the first
+# smartlamp-esphome release is published the URL 404s: the entity then
+# logs "Failed to fetch manifest" and reports an error status — no update
+# is ever offered, nothing crashes (verified against ESPHome 2026.4.4
+# http_request_update.cpp). Integrity is TLS + md5 — this channel's
+# accepted model (D7.2).
+update:
+  - platform: http_request
+    name: "Firmware"
+    id: fw_update
+    source: ${ota_manifest_url}
+    update_interval: ${ota_check_interval}
+    # BUG-350: the check's outcome joins the log. The failure side ("Failed
+    # to fetch manifest from <url>", TLS/DNS errors) is bridged from the
+    # entity's own ESP_LOGE lines by logger.on_message above — this
+    # platform exposes no error hook of its own.
+    on_update_available:
+      - lambda: |-
+          esphome_event_log_write("update", "Update available: %s (running %s)",
+                                  x.latest_version.c_str(), x.current_version.c_str());
+
+safe_mode:
+  num_attempts: 10
+  reboot_timeout: 5min
+  # BUG-140 / ota-architecture §5: 30 s crash-free ⇒ safe_mode calls
+  # esp_ota_mark_app_valid_cancel_rollback() (USE_OTA_ROLLBACK) — same
+  # criterion as lamp_boot_validate_start() in custom-wifi/zigbee. safe_mode's
+  # own attempt counter stays as the additional net for chronic crashing of a
+  # VALIDATED image (D9.3); bad OTA ⇒ instant bootloader rollback instead.
+  boot_is_good_after: 30s
+
+wifi:
+  # Dummy network forces ESPHome Wi-Fi component to enable STA mode.
+  # Without this, the dynamically injected NVS credentials are ignored.
+  networks:
+    - ssid: "Provisioned-Network-Placeholder"
+      password: "dummy_password"
+  # BUG-302: no modem sleep on a mains-powered lamp. At a marginal signal
+  # (-75 dBm on the HIL bench) modem sleep measured 151 ms p50 / 1.2 s max
+  # ping latency and stale HA state reads; power save off measured ~9 ms p50.
+  # Mirrors CONFIG_SMARTLAMP_WIFI_MODEM_SLEEP=n in custom-wifi.
+  power_save_mode: none
+  # No fallback AP per architecture. Wi-Fi resets go through factory partition.
+  on_connect:
+    - lambda: |-
+        esphome_event_log_write("wifi", "STA Connected (RSSI: %d dBm)",
+            (int)id(wifi_signal_db).state);
+  on_disconnect:
+    - lambda: |-
+        esphome_event_log_write("wifi", "STA Disconnected");
+
+# Enclosure Material Profile (§4.3)
+select:
+  - platform: template
+    name: "Enclosure Material"
+    id: enclosure_profile
+    icon: "mdi:printer-3d"
+    options:
+      - "PLA"
+      - "High Temp (PETG/ABS/ASA)"
+    initial_option: "PLA"
+    # EH-01: no private ESPHome preference; NVS is the store (on_boot, 600).
+    restore_value: false
+    optimistic: true
+    # EH-01 / SH-17: a change from HA persists to the shared NVS key every
+    # firmware reads, with the setup portal's values ("pla" / "high-temp").
+    # on_value below owns max_temp_threshold. Only a control call (HA, a
+    # make_call) runs this; the boot sync's publish_state() does not.
+    set_action:
+      then:
+        - lambda: |-
+            write_nvs_enclosure(x == "PLA" ? "pla" : "high-temp");
+    on_value:
+      then:
+        - lambda: |-
+            if (x == "PLA") {
+                id(max_temp_threshold) = 60;  // BUG-96: Match THERMAL_TARGET_PLA = 60°C
+                ESP_LOGI("thermal", "Enclosure profile: PLA (target 60C)");
+            } else {
+                id(max_temp_threshold) = 70;  // BUG-96: Match THERMAL_TARGET_HI = 70°C
+                ESP_LOGI("thermal", "Enclosure profile: High Temp (target 70C)");
+            }
+
+  - platform: template
+    name: "Power On Behavior"
+    id: "power_mode_select"
+    icon: "mdi:power-settings"
+    optimistic: true
+    entity_category: config
+    options:
+      - "Always Off"
+      - "Always On"
+      - "Restore Last State"
+    # EH-10: no private ESPHome preference; NVS is the store (on_boot, 799.5).
+    restore_value: false
+    # A change from HA persists to the canonical key every firmware reads.
+    # Only a control call runs this; the boot sync's publish_state() does not.
+    set_action:
+      then:
+        - lambda: |-
+            auto idx = id(power_mode_select).index_of(x.c_str(), x.size());
+            if (idx.has_value()) {
+                write_nvs_boot_power(lamp_boot_power_from_esphome_select((int) *idx));
+            }
+    on_value:
+      then:
+        - lambda: |-
+            id(power_on_behavior) = i;
+
+# Hardware Mappings
+output:
+  # BUG-452: the blue status LED, driven by the 500 ms interval (REQ §8).
+  # This output is the pin's only owner; there is no light on it.
+  - platform: gpio
+    pin: ${pin_status_led}
+    id: status_led_out
+
+light:
+  - platform: smart_lamp_light
+    chipset: SK6812
+    is_rgbw: true
+    rgb_order: GRB
+    pin: ${pin_led_data}
+    num_leds: ${num_leds}
+    use_dma: false
+    name: "Light"
+    id: ring_light
+    restore_mode: RESTORE_DEFAULT_OFF
+    # REQ §9.1: with no saved state, full brightness 3000K warm white, which is
+    # the warm white LED alone. Without this ESPHome starts at the coldest color
+    # temperature. A lamp with saved state keeps it; this is never applied over it.
+    initial_state:
+      state: false
+      color_mode: COLOR_TEMPERATURE
+      color_temperature: 333 mireds
+      brightness: 100%
+    gamma_correct: 2.2
+    default_transition_length: 300ms
+    effects:
+      # --- Breathing (§3.3: Pulsing brightness) ---
+      - pulse:
+          name: "Breathing"
+          transition_length: 2.4s
+          update_interval: 2.4s
+          min_brightness: 15%
+          max_brightness: 100%
+
+      # --- Color Cycle (§3.3: Rainbow hue rotation) ---
+      - addressable_rainbow:
+          name: "Color Cycle"
+          speed: 10
+          width: 11
+
+      # --- Sparkle (§3.3: Random twinkle) ---
+      - addressable_twinkle:
+          name: "Sparkle"
+          twinkle_probability: 5%
+          progress_interval: 32ms
+
+      # --- Candle / Ember (§3.3: Deep orange slow glow) ---
+      - addressable_lambda:
+          name: "Candle"
+          update_interval: 33ms
+          lambda: |-
+            static uint8_t phase[11] = {0};
+            static uint8_t spd[11] = {0};
+            if (initial_run) {
+              for (int i = 0; i < it.size(); i++) {
+                phase[i] = (i * 37 + (esp_random() & 0xFF)) & 0xFF;
+                spd[i] = 3 + (esp_random() % 3);
+              }
+            }
+            for (int i = 0; i < it.size(); i++) {
+              phase[i] += spd[i];
+              uint8_t tri = (phase[i] < 128) ? phase[i] * 2 : (255 - phase[i]) * 2;
+              uint8_t bri = 40 + (tri * 127 / 255);
+              if ((esp_random() & 0xFF) < 3) bri = std::min(255, bri + 40);
+              uint8_t g = bri * 80 / 255;
+              uint8_t w = bri * 20 / 255;
+              it[i] = Color(bri, g, 0, w);
+            }
+
+      # --- Alert (§3.3: Notification flash) ---
+      - strobe:
+          name: "Alert"
+          colors:
+            - state: true
+              duration: 300ms
+            - state: false
+              duration: 300ms
+
+binary_sensor:
+  # BUG-350 / REQ §4.1: a permanently capped lamp tells HA why. Mirrors the
+  # confirmed (BUG-223) fault, not the raw per-poll classification.
+  - platform: template
+    name: "Thermistor Fault"
+    id: thermistor_fault_sensor
+    device_class: problem
+    entity_category: diagnostic
+    lambda: |-
+      return id(thermistor_fault_confirmed);
+
+  - platform: gpio
+    pin:
+      number: ${pin_button}
+      mode: INPUT_PULLUP
+      inverted: true
+    name: "User Button"
+    id: main_button
+    entity_category: diagnostic
+    on_multi_click:
+      - timing:
+          - ON for at most 0.5s
+          - OFF for at least 0.2s
+        then:
+          - light.toggle: ring_light
+      - timing:
+          - ON for at least 10s
+        then:
+          - light.turn_off: ring_light
+          - delay: 500ms
+          - lambda: |-
+              // BUG-184 / EH-04: Consolidate factory reset and erase all user data partitions
+              ESP_LOGW("main", "10-second button hold. Triggering factory wipe and OTA fallback.");
+              
+              gpio_set_direction((gpio_num_t)LAMP_GPIO_STATUS_LED, GPIO_MODE_OUTPUT);
+              for (int i = 0; i < 10; i++) {
+                  gpio_set_level((gpio_num_t)LAMP_GPIO_STATUS_LED, 1);
+                  delay(100);
+                  gpio_set_level((gpio_num_t)LAMP_GPIO_STATUS_LED, 0);
+                  delay(100);
+              }
+              
+              // EH-04: the shared erasure (lamp_reset_storage.c), the same one
+              // the C firmwares run. BUG-350: every erase result is checked — a
+              // partial wipe must not look like a clean one. Both persistent
+              // stores are being erased, so the record can only go to serial.
+              const lamp_factory_erase_result_t wipe = lamp_factory_erase_storage_checked();
+              
+              char eb[4][LAMP_ERR_STR_LEN];
+              auto res = [&](int i, esp_err_t e) -> const char * {
+                  return e == ESP_OK ? "OK" : lamp_err_str(e, eb[i], sizeof(eb[i]));
+              };
+              const bool clean = (wipe.nvs == ESP_OK && wipe.littlefs == ESP_OK &&
+                                  wipe.coredump == ESP_OK && wipe.otadata == ESP_OK);
+              if (clean) {
+                  ESP_LOGW("main", "Factory wipe complete: nvs=OK littlefs=OK coredump=OK otadata=OK — restarting into the setup portal");
+              } else {
+                  ESP_LOGE("main", "Factory wipe INCOMPLETE: nvs=%s littlefs=%s coredump=%s otadata=%s — restarting anyway",
+                           res(0, wipe.nvs), res(1, wipe.littlefs), res(2, wipe.coredump), res(3, wipe.otadata));
+              }
+              delay(50);  // let the line leave the serial buffer before the reset
+              esp_restart();
+
+button:
+  - platform: restart
+    name: "Restart Lamp"
+    id: restart_btn
+    entity_category: config
+  - platform: safe_mode
+    name: "Safe Mode"
+    id: safe_mode_btn
+    entity_category: config
+    disabled_by_default: true
+  - platform: template
+    name: "Dump Event Log"
+    id: dump_event_log_btn
+    entity_category: diagnostic
+    on_press:
+      - lambda: |-
+          esphome_event_log_dump();
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+      entity_category: diagnostic
+    ssid:
+      name: "Connected SSID"
+      entity_category: diagnostic
+    mac_address:
+      name: "Mac Address"
+      entity_category: diagnostic
+
+sensor:
+  - platform: uptime
+    name: "Uptime"
+    entity_category: diagnostic
+
+  - platform: wifi_signal
+    name: "Wi-Fi Signal dB"
+    id: wifi_signal_db
+    update_interval: 60s
+    entity_category: diagnostic
+
+  - platform: copy
+    source_id: wifi_signal_db
+    name: "Wi-Fi Signal Percent"
+    device_class: ""
+    filters:
+      - lambda: return min(max(2 * (x + 100.0), 0.0), 100.0);
+    unit_of_measurement: "%"
+    entity_category: diagnostic
+
+  # ADC voltage with multi-sampling and fault detection (§4.1)
+  - platform: template
+    # pin: ${pin_ntc_adc}
+    id: temp_adc
+    name: "Raw ADC Voltage"
+    internal: true
+    update_interval: ${thermal_sample_interval}
+    lambda: |-
+      bool fault = false;
+      float voltage = read_c6_adc_voltage_ex(&fault);
+      id(thermistor_ok) = !fault;
+      if (fault) {
+          // Raw per-poll classification only — pcb_temp's on_value confirms
+          // it across polls before anything acts on it (BUG-223 / BUG-221).
+          ESP_LOGW("thermal", "Thermistor out-of-window poll (median=%d mV)", adc_last_median_mv);
+      }
+      return voltage;
+
+  - platform: resistance
+    id: temp_resistance
+    sensor: temp_adc
+    configuration: DOWNSTREAM
+    resistor: 10kOhm  # BUG-96: Physical R5 on Rev-B PCB is 10kΩ (was 47kΩ — leftover from retracted GPIO2 misdiagnosis)
+    reference_voltage: 3.3V
+
+  - platform: ntc
+    sensor: temp_resistance
+    name: "Internal PCB Temperature"
+    internal: true
+    id: pcb_temp
+    filters:
+      - lambda: return x - id(hardware_temp_offset);
+      # BUG-215: test-build seam. Identity function unless SMARTLAMP_TEST_API is
+      # defined, which only alurix-smart-lamp-kit.test.yaml does. Sits after the
+      # offset so an injected value is the final temperature the throttle sees.
+      - lambda: return lamp_test_apply_mock_temp(x);
+    calibration:
+      b_constant: 3950
+      reference_temperature: 25°C
+      reference_resistance: 10kOhm
+    on_value:
+      then:
+        - lambda: |-
+            // §4.2 — Continuous Thermal Throttling Algorithm
+            // Uses micro-adjustments (±1%) to imperceptibly manage temperature.
+            
+            float temp = x; // Offset is now applied upstream in filters
+            int target = id(max_temp_threshold);
+            float cap = id(thermal_brightness_cap);
+            
+            uint32_t now = 0;
+            if (id(sntp_time).now().is_valid()) {
+                now = id(sntp_time).now().timestamp;
+            }
+            
+            // --- BUG-223 / BUG-221 guard: act only on CONFIRMED extremes ---
+            // The same thermal_guard_step() the shared thermal_manager.c runs:
+            // a faulted poll or an over-limit temperature must persist
+            // THERMAL_GUARD_CONFIRM_POLLS (2) consecutive polls before the
+            // fault cap or the emergency blackout engages. A lone glitchy poll
+            // (a 0-raw ADC burst read as a fault, or a fake-hot conversion)
+            // changes nothing; a genuine extreme confirms on the next poll —
+            // 4 s at the production cadence, negligible against minute-scale
+            // thermal ramps (REQ §4.2), 2 s on the bench overlay.
+            static thermal_guard_t guard = {};
+            const bool fault_raw = !id(thermistor_ok);
+            thermal_verdict_t verdict =
+                thermal_guard_step(&guard, fault_raw, temp, THERMAL_EMERGENCY_TEMP);
+
+            if (verdict == THERMAL_VERDICT_HOLD) {
+                ESP_LOGW("thermal", "Unconfirmed thermal extreme held (fault=%d median=%d mV temp=%.1fC) — awaiting confirmation",
+                         (int)fault_raw, adc_last_median_mv, temp);
+                return;
+            }
+
+            // Use safe static fallback if thermistor is broken (§4.2)
+            if (verdict == THERMAL_VERDICT_FAULT) {
+                if (!id(thermistor_fault_confirmed)) {
+                    id(thermistor_fault_confirmed) = true;
+                    // BUG-350 / BUG-351: once per transition, with the value
+                    // that separates an open thermistor from a short from a
+                    // marginal joint — the shared path's exact wording.
+                    esphome_event_log_write("thermal", "Thermistor fault detected (median=%d mV) — brightness capped at 75%%",
+                                            adc_last_median_mv);
+                    ESP_LOGE("thermal", "Thermistor fault confirmed (median=%d mV) — maximum brightness is reduced",
+                             adc_last_median_mv);
+                }
+                id(thermal_brightness_cap) = 0.75f;
+                id(thermal_cap_diag).publish_state(75.0f);
+                id(apply_effective_cap).execute();
+                return;
+            }
+
+            if (id(thermistor_fault_confirmed)) {
+                id(thermistor_fault_confirmed) = false;
+                esphome_event_log_write("thermal", "Thermistor fault cleared (median=%d mV)", adc_last_median_mv);
+                ESP_LOGW("thermal", "Thermistor fault cleared (median=%d mV)", adc_last_median_mv);
+            }
+            
+            // --- Emergency hardware shutdown at 80°C (confirmed across polls) ---
+            if (verdict == THERMAL_VERDICT_EMERGENCY) {
+                ESP_LOGE("thermal", "EMERGENCY SHUTDOWN! %.1fC > %.0fC hardware limit (confirmed)",
+                         temp, THERMAL_EMERGENCY_TEMP);
+                
+                if (id(thermal_brightness_cap) != 0.0f) {
+                    append_thermal_event(now, temp, 0, "emerg_shutdown");
+                    // EH-07: the shared thermal_manager.c line, word for word.
+                    esphome_event_log_write("thermal", "emerg_off @ %.1fC cap=0%%", temp);
+                    esphome::api::CustomAPIDevice capi;
+                    capi.fire_homeassistant_event("esphome.thermal_alert", {
+                        {"reason", "emerg_shutdown"},
+                        {"temperature", to_string(temp)},
+                        {"cap_percent", "0"}
+                    });
+                }
+                
+                id(thermal_brightness_cap) = 0.0f;
+                id(is_actively_throttling) = true;
+                
+                // EH-06: off at once, and not saved — the user's on/off state
+                // survives a reboot (custom-wifi and zigbee zero the output and
+                // keep it). The cap steps above still floor at 10% once the poll
+                // drops below 80 °C, as thermal_manager.c does, so a lamp turned
+                // back on while still hot comes up capped, not at full.
+                auto call = id(ring_light)->turn_off();
+                call.set_save(false);
+                call.set_transition_length(0);
+                call.perform();
+                id(thermal_cap_diag).publish_state(0.0f);
+                return;
+            }
+            
+            // --- Continuous micro-adjustment (§4.2) ---
+            // Above target: reduce cap by 1% per cycle (imperceptible)
+            // Below target - 2°C (hysteresis): recover cap by 1% per cycle
+            // In the band [target-2, target]: hold steady
+            float hysteresis = 2.0f;
+            
+            if (temp > (float)target) {
+                // Throttle down — micro-adjustment
+                cap -= 0.01f;
+                if (cap < 0.10f) cap = 0.10f;  // Never go below 10%
+                ESP_LOGD("thermal", "Throttle DOWN: %.1fC > %dC, cap=%.0f%%", temp, target, cap * 100.0f);
+            } else if (temp < ((float)target - hysteresis)) {
+                // Recover — micro-adjustment
+                cap += 0.01f;
+                if (cap > 1.0f) cap = 1.0f;
+                ESP_LOGD("thermal", "Throttle UP: %.1fC < %dC, cap=%.0f%%", temp, target - 2, cap * 100.0f);
+            }
+            // else: in hysteresis band, hold steady
+            
+            id(thermal_brightness_cap) = cap;
+            id(thermal_cap_diag).publish_state(cap * 100.0f);
+            
+            // Apply the cap to the light hardware WITHOUT updating the HA UI.
+            // set_publish(false) → HA slider stays where the user left it.
+            // set_save(false)    → NVS/restore value stays at the user's chosen %.
+            // The user sees their chosen brightness; the LEDs physically dim.
+            // BUG-18: an active OTA transfer contributes its own cap — the
+            // effective cap is the stricter of the two (same math as the
+            // shared engine's effects_engine_set_transfer_cap path).
+            float eff_cap = std::min(cap, id(ota_transfer_cap));
+            if (id(ring_light)->current_values.is_on()) {
+                float current_bri = id(ring_light)->remote_values.get_brightness();
+                float capped_bri  = current_bri * eff_cap;
+                if (capped_bri > eff_cap) capped_bri = eff_cap;  // safety clamp
+                // At cap 100% nothing needs capping, and a running Home
+                // Assistant fade already ends at the user's brightness. A
+                // zero-length call mid-fade is applied at once and drops the
+                // fade's transformer, cutting the fade short — on every 2 s
+                // sample. Below 100% the cap still overrides a fade, and with
+                // no fade running the call still restores the user's level
+                // once throttling ends.
+                const bool fade_needs_no_cap = eff_cap >= 1.0f && id(ring_light)->is_transformer_active();
+                if (eff_cap > 0.0f && !fade_needs_no_cap && capped_bri != id(ring_light)->current_values.get_brightness()) {
+                    auto call = id(ring_light)->make_call();
+                    call.set_transition_length(0); // EH-11: apply cap immediately without transition
+                    call.set_brightness(capped_bri);
+                    call.set_state(true);
+                    call.set_publish(false);   // do NOT report to HA / keep slider unchanged
+                    call.set_save(false);      // do NOT write to NVS / preserve user value
+                    call.perform();
+                    ESP_LOGI("thermal", "Silent cap: user=%.0f%% physical=%.0f%% cap=%.0f%%",
+                             current_bri * 100.0f, capped_bri * 100.0f, eff_cap * 100.0f);
+                }
+            }
+
+            
+            // HA Event Debouncing: Fire exactly ONCE on state crossover
+            bool was_throttling = id(is_actively_throttling);
+            bool now_throttling = (cap < 1.0f);
+            id(is_actively_throttling) = now_throttling;
+            
+            if (now_throttling && !was_throttling) {
+                append_thermal_event(now, temp, (uint8_t)(cap * 100.0f), "throttle_down");
+                esphome_event_log_write("thermal", "throttle_dn @ %.1fC cap=%d%%",
+                                        temp, (int)(cap * 100.0f));
+                esphome::api::CustomAPIDevice capi;
+                capi.fire_homeassistant_event("esphome.thermal_alert", {
+                    {"reason", "throttle_down"},
+                    {"temperature", to_string(temp)},
+                    {"cap_percent", to_string(cap * 100.0f)}
+                });
+            } else if (!now_throttling && was_throttling) {
+                append_thermal_event(now, temp, 100, "throttle_up");
+                esphome_event_log_write("thermal", "throttle_up @ %.1fC cap=100%%", temp);
+                esphome::api::CustomAPIDevice capi;
+                capi.fire_homeassistant_event("esphome.thermal_alert", {
+                    {"reason", "throttle_up"},
+                    {"temperature", to_string(temp)},
+                    {"cap_percent", "100"}
+                });
+            }
+
+  # HA-facing temperature sensor (Delta Filtered to prevent DB bloat)
+  - platform: template
+    name: "Temperature"
+    id: pcb_temp_ha
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    entity_category: diagnostic
+    accuracy_decimals: 1
+    update_interval: ${thermal_sample_interval}
+    lambda: |-
+      return id(pcb_temp).state;
+    filters:
+      - delta: 0.5
+
+
+
+  # Thermal brightness cap exposed to HA (§4.2)
+  - platform: template
+    name: "Thermal Brightness Cap"
+    id: thermal_cap_diag
+    icon: "mdi:thermometer-alert"
+    unit_of_measurement: "%"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    update_interval: never
+    lambda: |-
+      return id(thermal_brightness_cap) * 100.0f;

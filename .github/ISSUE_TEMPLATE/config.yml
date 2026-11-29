@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/alurix3d/alurix-smartlampkit-firmware/blob/main/SECURITY.md
+    about: Report security problems privately rather than in a public issue.
+  - name: Order or product support
+    url: mailto:support@alurix.io
+    about: Contact Alurix support for help with an order or hardware rather than firmware source code.

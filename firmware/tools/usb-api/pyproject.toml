@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-only
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alurix-usb"
+version = "1.0.0"
+description = "Control an Alurix Smart Lamp Kit over USB — the same REST API, on a cable"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "GPL-3.0-only"
+dependencies = ["pyserial>=3.5"]
+
+[project.scripts]
+alurix-lamp = "alurix_usb.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["alurix_usb*"]

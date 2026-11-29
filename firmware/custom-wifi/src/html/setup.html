@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Alurix Smart Lamp Kit Setup</title>
+  <!-- Served from the lamp's own AP: no internet, so no external assets. -->
+  <style>
+    @font-face { font-family: 'Manrope'; font-weight: 200 800; font-display: swap; src: url(data:font/woff2;base64,@MANROPE_WOFF2@) format('woff2'); }
+    :root {
+      --bg: #FAF7F3; --surf: #FFFFFF; --surf2: #F3ECE4; --ink: #1E1A17; --muted: #675C54; --line: #E4DACF; --line2: #CFC4BB;
+      --fill: #FF7E5F; --fill-press: #F26A49; --on-fill: #09090B; --accent: #A53B22; --soft: #FFE3DA; --on-soft: #6E2412;
+      --err: #A3241A; --err-bg: #FDECEA; --warn: #6B4A00; --warn-bg: #FFF2C4;
+      --white: var(--ink); --text: var(--ink); --dim: var(--muted); --accent-hl: var(--accent);
+      --head: 'Manrope', system-ui, sans-serif; --body: 'Manrope', system-ui, sans-serif;
+      --ease: cubic-bezier(.2,.7,.2,1);
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #100D0C; --surf: #1A1614; --surf2: #251F1C; --ink: #F7F0EA; --muted: #BBADA3; --line: #352C28; --line2: #4A413B;
+        --fill-press: #FF9478; --accent: #FF9B82; --soft: #3A211B; --on-soft: #FFD3C7;
+        --err: #FFB4A6; --err-bg: #3A1A16; --warn: #F0D27A; --warn-bg: #3A3112;
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--body); }
+    body { background: var(--bg); color: var(--ink); min-height: 100vh; min-height: 100dvh; -webkit-text-size-adjust: 100%; }
+    a { color: var(--accent); }
+
+    .container { width: 100%; max-width: 440px; margin: 0 auto; padding: 22px 22px 28px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: clip; }
+    /* overflow-x: clip keeps a step's slide-in from widening the page for a moment on narrow phones. */
+    .top { display: flex; flex-direction: column; gap: 14px; margin-bottom: 30px; }
+    .wordmark { line-height: 0; color: var(--ink); }
+    .wordmark svg { display: block; width: 96px; height: auto; fill: currentColor; }
+    .rail { height: 4px; border-radius: 4px; background: var(--surf2); overflow: hidden; }
+    .rail i { display: block; height: 4px; width: 12%; border-radius: 4px; background: var(--fill); transition: width .5s var(--ease); }
+
+    h1 { font: 500 31px/1.1 var(--head); letter-spacing: -0.02em; color: var(--ink); margin-bottom: 10px; text-wrap: balance; }
+    h1 + .subtitle, h1 + .muted { margin-top: 0; }
+    .subtitle { font-size: 1rem; line-height: 1.45; color: var(--muted); margin-bottom: 24px; overflow-wrap: anywhere; }
+
+    .step { display: none; }
+    .step.active { display: block; animation: stepIn .32s var(--ease) both; }
+    @keyframes stepIn { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+
+    /* ---- Banners ---- */
+    .banner { display: none; border-radius: 12px; padding: 13px 15px; font-size: .92rem; margin-bottom: 18px; line-height: 1.45; text-align: left; }
+    .banner.error { background: var(--err-bg); color: var(--err); }
+    .banner.warn { background: var(--warn-bg); color: var(--warn); }
+    .banner.show { display: block; }
+
+    /* ---- Protocol and material cards ---- */
+    .proto-cards { display: flex; flex-direction: column; gap: 10px; margin-bottom: 4px; }
+    .proto-card { position: relative; display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surf); cursor: pointer; transition: border-color .2s, transform .15s var(--ease), opacity .25s; }
+    .proto-card:hover:not(.disabled) { border-color: var(--ink); }
+    .proto-card:active:not(.disabled) { transform: scale(.985); }
+    .proto-card.disabled { cursor: not-allowed; opacity: .55; }
+    .proto-card.disabled .proto-icon { background: var(--surf2); }
+    /* BUG-84: normal text, not small print: a court asks whether it could be read. */
+    .terms { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 18px; font-size: 0.9rem; line-height: 1.45; color: var(--white); cursor: pointer; }
+    .terms input { width: 22px; height: 22px; flex: none; padding: 0; margin: 0; accent-color: var(--ink); }
+    .terms a { color: var(--accent-hl); text-decoration: underline; font-weight: 600; overflow-wrap: anywhere; }
+    .proto-icon { width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--soft); border-radius: 50%; transition: background .25s; }
+    .proto-icon svg { width: 22px; height: 22px; stroke: var(--accent); stroke-width: 1.8; }
+    .proto-info { flex: 1; }
+    .proto-name { font-size: 1.03rem; font-weight: 650; color: var(--ink); margin-bottom: 2px; }
+    .proto-desc { font-size: .85rem; line-height: 1.35; color: var(--muted); }
+    .proto-card:has(.slot-badge.download) .proto-name { padding-right: 84px; }
+    .slot-badge { position: absolute; top: 12px; right: 12px; border-radius: 999px; padding: 3px 10px; font-size: .74rem; font-weight: 600; }
+    .slot-badge.download { background: var(--surf2); color: var(--muted); }
+
+    /* ---- Network list: rows arrive one after another ---- */
+    .network-list { max-height: 300px; overflow-y: auto; margin-top: 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--surf); }
+    .network-item { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background .15s; animation: rowIn .3s var(--ease) both; }
+    .network-item:last-child { border-bottom: 0; }
+    .network-list:empty { display: none !important; }
+    .network-item:hover { background: var(--surf2); }
+    .network-item:nth-child(2) { animation-delay: .05s; } .network-item:nth-child(3) { animation-delay: .1s; } .network-item:nth-child(4) { animation-delay: .15s; }
+    .network-item:nth-child(5) { animation-delay: .2s; } .network-item:nth-child(6) { animation-delay: .25s; } .network-item:nth-child(n+7) { animation-delay: .3s; }
+    @keyframes rowIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    /* BUG-237: long SSIDs truncate; the signal column never shrinks or wraps */
+    .network-item .ssid { font-weight: 550; color: var(--ink); flex: 1; min-width: 0; margin-right: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .network-item .rssi { font-size: .8rem; color: var(--muted); flex-shrink: 0; white-space: nowrap; }
+
+    /* ---- Inputs ---- */
+    .input-group { margin-bottom: 16px; }
+    .input-group label { display: block; margin-bottom: 8px; font-size: .92rem; font-weight: 600; color: var(--ink); }
+    input { width: 100%; padding: 15px 14px; background: var(--surf); border: 1px solid var(--line2); color: var(--ink); border-radius: 12px; font-size: 1rem; transition: border-color .2s, box-shadow .2s; }
+    input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--soft); }
+    /* One visible focus ring for keyboards everywhere; input:focus below removes the browser's own. */
+    :focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    input::placeholder { color: var(--muted); opacity: .85; }
+
+    /* ---- Buttons ---- */
+    button { width: 100%; padding: 16px; background: var(--fill); color: var(--on-fill); border: 1.5px solid transparent; border-radius: 14px; font-size: 1.03rem; font-weight: 650; cursor: pointer; transition: background .15s, transform .15s var(--ease); margin-top: 18px; }
+    button:hover { background: var(--fill-press); }
+    button:active { transform: scale(.98); }
+    button:disabled { background: var(--surf2); color: var(--muted); cursor: not-allowed; transform: none; }
+    .btn-ghost { background: transparent; color: var(--ink); border-color: var(--line2); margin-top: 10px; }
+    .btn-ghost:hover { background: var(--surf2); }
+
+    /* ---- Waiting ---- */
+    .loader { width: 44px; height: 44px; border: 3px solid var(--surf2); border-radius: 50%; border-top-color: var(--fill); animation: spin .9s linear infinite; margin: 28px auto 22px; }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    /* ---- Done mark: the circle settles, then the check draws itself ---- */
+    .mark { width: 68px; height: 68px; padding: 17px; margin: 4px auto 20px; border-radius: 50%; background: var(--soft); animation: pop .5s cubic-bezier(.3,1.4,.5,1) both; }
+    .mark svg { display: block; width: 34px; height: 34px; margin: 0 auto; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; animation: draw .45s .2s ease-out both; }
+    @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes draw { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+
+    .center { text-align: center; }
+    .muted { color: var(--muted); font-size: .95rem; line-height: 1.5; margin-top: 10px; text-wrap: pretty; }
+
+    /* ---- Progress ---- */
+    .progress-wrap { width: 100%; height: 8px; background: var(--surf2); border-radius: 8px; margin: 22px 0 10px; overflow: hidden; }
+    .progress-bar { height: 100%; width: 0%; background: var(--fill); border-radius: 8px; transition: width .4s var(--ease); }
+    .dl-stats { display: flex; justify-content: space-between; font-size: .88rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    #dl-pct { font: 500 2.6rem/1 var(--head); color: var(--ink); letter-spacing: -0.02em; align-self: flex-end; }
+    #dl-size { align-self: flex-end; }
+
+    /* ---- Info card: where the lamp lives, on the prepare, started, signpost, success and goodbye screens ---- */
+    .info-card { background: var(--surf); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px 20px; margin: 22px 0; text-align: left; }
+    .info-card .card-title { margin: 0 0 10px; font-size: .95rem; font-weight: 650; color: var(--ink); }
+    .info-card ol { margin: 0; padding-left: 20px; }
+    .info-card li { color: var(--muted); font-size: .93rem; line-height: 1.5; }
+    .info-card li + li { margin-top: 9px; }
+    .info-card .url { display: block; margin-top: 6px; color: var(--ink); font: 600 1.1rem/1.3 ui-monospace, Menlo, monospace; word-break: break-all; }
+    .info-card button { display: block; margin: 18px auto 0; max-width: 220px; }
+    .info-card button, #prepare-copy-btn, #started-copy-btn, #signpost-copy-btn { background: transparent; color: var(--ink); border-color: var(--line2); }
+
+    /* ---- Dialog: the page's own pop-up, in place of the browser's unstyled alert ---- */
+    .dlg { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; padding: 14px; background: rgba(16,13,12,.45); animation: dlgFade .2s ease both; }
+    .dlg[hidden] { display: none; }
+    .dlg-box { width: 100%; max-width: 420px; background: var(--surf); color: var(--ink); border-radius: 22px; padding: 26px 22px 20px; text-align: center; box-shadow: 0 -8px 40px rgba(16,13,12,.25); animation: dlgUp .32s var(--ease) both; }
+    .dlg-icon { width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 50%; background: var(--err-bg); padding: 13px; }
+    .dlg-icon svg { display: block; width: 26px; height: 26px; fill: none; stroke: var(--err); stroke-width: 3; stroke-linecap: round; }
+    .dlg-box p { font-size: 1rem; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+    .dlg-box button { margin-top: 20px; }
+    @media (min-width: 600px) { .dlg { align-items: center; } }
+    @keyframes dlgFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes dlgUp { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
+
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="top"><div class="wordmark" role="img" aria-label="Alurix Smart Lamp Kit"><svg viewBox="0 0 223.186 66.8" aria-hidden="true" focusable="false"><path d="M 16.384,0 H 24.32 L 40.704,44.8 H 31.872 L 28.224,34.88 H 12.48 L 8.832,44.8 H 0 Z m 9.92,27.712 -5.952,-17.024 h -0.128 l -5.76,17.024 z M 45.183994,0 h 8.704 v 37.44 h 22.4 v 7.36 h -31.104 z M 80.128086,37.12 V 0 h 8.704 v 34.112 l 3.264,3.264 h 12.544004 l 3.264,-3.264 V 0 h 8.704 v 37.12 l -7.68,7.68 H 87.808086 Z M 160.12813,29.952 V 44.8 h -8.704 V 31.936 l -3.84,-4.288 h -13.952 V 44.8 h -8.704 V 0 h 28.096 l 6.848,6.912 V 20.48 l -4.352,4.416 z m -26.496,-9.472 h 15.424 l 2.24,-2.24 V 9.536 l -2.24,-2.24 h -15.424 z M 168.44809,0 h 8.704 v 44.8 h -8.704 z M 197.56803,21.696 182.59203,0 h 9.792 l 10.112,14.72 10.112,-14.72 h 9.792 l -14.976,21.952 15.616,22.848 h -9.792 l -10.752,-15.808 -10.752,15.808 h -9.792 z"/><path d="m 0.83,64.316 v -2.3 h 3.082 v 1.357 l 0.759,0.759 H 9.432 L 10.214,63.35 V 60.682 L 9.455,59.923 H 3.36 L 0.876,57.439 V 53.184 L 3.36,50.7 h 7.268 l 2.484,2.484 v 2.323 H 10.03 v -1.38 L 9.271,53.368 H 4.717 l -0.759,0.759 v 2.369 l 0.759,0.759 h 6.095 l 2.484,2.484 v 4.531 l -2.53,2.53 H 3.314 Z M 18.82598,50.7 h 2.898 l 4.784,10.396 h 0.046 l 4.807,-10.396 h 2.898 v 16.1 h -3.013 v -9.798 h -0.046 l -3.703,7.544 h -1.932 l -3.68,-7.544 h -0.046 V 66.8 h -3.013 z m 25.931014,0 h 2.852 l 5.888,16.1 h -3.174 l -1.311,-3.565 h -5.658 l -1.311,3.565 h -3.174 z m 3.565,9.959 -2.139,-6.118 h -0.046 l -2.07,6.118 z m 22.434998,0.805 V 66.8 h -3.128 v -4.623 l -1.38,-1.541 h -5.014 V 66.8 h -3.128 V 50.7 h 10.097 l 2.461,2.484 v 4.876 l -1.564,1.587 z m -9.522,-3.404 h 5.543 l 0.805,-0.805 v -3.128 l -0.805,-0.805 h -5.543 z m 18.708992,-4.715 h -4.807 V 50.7 h 12.742 v 2.645 h -4.807 V 66.8 h -3.128 z M 101.97496,50.7 h 3.128 v 13.455 h 8.05 V 66.8 h -11.178 z m 20.41103,0 h 2.852 l 5.888,16.1 h -3.174 l -1.311,-3.565 h -5.658 l -1.311,3.565 h -3.174 z m 3.565,9.959 -2.139,-6.118 h -0.046 l -2.07,6.118 z m 9.78498,-9.959 h 2.898 l 4.784,10.396 h 0.046 l 4.807,-10.396 h 2.898 v 16.1 h -3.013 v -9.798 h -0.046 l -3.703,7.544 h -1.932 l -3.68,-7.544 h -0.046 V 66.8 h -3.013 z m 21.42302,0 h 10.097 l 2.461,2.484 v 5.635 l -2.484,2.507 h -6.946 V 66.8 h -3.128 z m 8.671,8.004 0.805,-0.805 v -3.772 l -0.805,-0.805 h -5.543 v 5.382 z M 184.27298,50.7 h 3.128 v 6.739 h 2.438 l 3.887,-6.739 h 3.519 l -4.715,8.027 5.106,8.073 h -3.588 l -4.232,-6.693 h -2.415 V 66.8 h -3.128 z m 18.08802,0 h 3.128 v 16.1 h -3.128 z m 12.88998,2.645 h -4.807 V 50.7 h 12.742 v 2.645 h -4.807 V 66.8 h -3.128 z"/></svg></div><div class="rail" aria-hidden="true"><i id="rail" style="width:33%"></i></div></div>
+
+  <!-- Step 1 — Wi-Fi scan -->
+  <div id="step-scan" class="step active">
+    <h1>Connect Your Lamp</h1>
+    <p class="subtitle">Select your Wi-Fi network</p>
+
+    <div id="scan-loader">
+      <div class="loader"></div>
+      <p class="center" style="color:var(--dim)">Scanning for networks…</p>
+    </div>
+
+    <div class="network-list" id="network-list-container" style="display:none;"></div>
+    <button class="btn-ghost" id="rescan-btn" style="display:none;" onclick="startScan()">Rescan</button>
+  </div>
+
+  <!-- Step 2 — Password -->
+  <div id="step-pass" class="step">
+    <h1>Enter Password</h1>
+    <p class="subtitle" id="selected-network-label">Network Name</p>
+
+    <div class="input-group">
+      <label for="wifi-pass">Wi-Fi Password</label>
+      <input type="password" id="wifi-pass" placeholder="Leave blank if open network"
+             onkeydown="if(event.key==='Enter') submitCredentials()">
+    </div>
+
+    <button id="connect-btn" onclick="submitCredentials()">Connect Lamp</button>
+    <button class="btn-ghost" onclick="showStep('step-scan')">Back to Networks</button>
+  </div>
+
+  <!-- Step 3 — Connecting -->
+  <div id="step-finish" class="step">
+    <div class="loader"></div>
+    <h1 class="center">Connecting…</h1>
+    <p class="muted center">The lamp is rebooting and joining your network.</p>
+    <p class="muted center">Watch for the light animation: a warm white wipe, then a rainbow and a final flash. That means the lamp is online.</p>
+    <p class="muted center" id="finish-address">Then reconnect your phone to your home Wi-Fi and go to http://alurix-xxxx.local. If that doesn't open, find the lamp's address in your router's device list.</p>
+  </div>
+
+</div><!-- .container -->
+
+<!-- The page's pop-up: showAlert() fills it; OK or Escape closes it. -->
+<div class="dlg" id="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dlg-text" hidden>
+  <div class="dlg-box">
+    <div class="dlg-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5.5v8.5M12 18.5h.01"/></svg></div>
+    <p id="dlg-text"></p>
+    <button id="dlg-ok" onclick="closeAlert()">OK</button>
+  </div>
+</div>
+
+<script>
+
+  /* Cards and network rows are divs with click handlers: Enter and Space press them too. */
+  document.addEventListener("keydown", function(e) {
+    var t = e.target;
+    if ((e.key === "Enter" || e.key === " ") && t.matches && t.matches(".proto-card, .network-item")) {
+      e.preventDefault();
+      t.click();
+    }
+  });
+
+  /* The page's own pop-up. Unlike the browser's alert() it doesn't stop the
+   * script, so callers must not rely on code after it waiting for OK. */
+  function showAlert(text) {
+    document.getElementById("dlg-text").textContent = text;
+    document.getElementById("dlg").hidden = false;
+    /* inert keeps Tab and taps inside the dialog while it is open. */
+    document.querySelector(".container").inert = true;
+    document.addEventListener("keydown", alertKey);
+    document.getElementById("dlg-ok").focus();
+  }
+  function closeAlert() {
+    document.getElementById("dlg").hidden = true;
+    document.querySelector(".container").inert = false;
+    document.removeEventListener("keydown", alertKey);
+  }
+  function alertKey(event) {
+    if (event.key === "Escape") closeAlert();
+  }
+  /* This wizard is custom-wifi's own AP-mode fallback (unprovisioned boot or
+   * credential-failure recovery). It provisions through the endpoints this
+   * firmware actually serves — /api/wifi/scan and /api/wifi/connect — unlike
+   * its predecessor, which posted to the setup portal's /api/provision and
+   * was silently swallowed by the captive-portal 404 handler (BUG-211). */
+  let selectedSsid = "";
+
+  /* One whole sentence with named {slots}: a translator can only translate a whole sentence (BUG-442). */
+  function msg(text, values) { return text.replace(/\{(\w+)\}/g, function(whole, name) { return values[name]; }); }
+
+  function showStep(id) {
+    document.querySelectorAll('.step').forEach(el => el.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    /* Motion 3: the rail fills as setup moves forward. */
+    document.getElementById('rail').style.width = ({ 'step-scan': 33, 'step-pass': 66, 'step-finish': 100 })[id] + '%';
+  }
+
+  function scanMessage(text) {
+    const note = document.createElement('p');
+    note.style.cssText = 'text-align:center;color:var(--err);padding:20px';
+    note.textContent = text;
+    return note;
+  }
+
+  function networkRow(net) {
+    const bars = net.rssi > -55 ? '▂▄▆█' : net.rssi > -70 ? '▂▄▆' : '▂▄';
+    const row = document.createElement('div');
+    row.className = 'network-item';
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    const name = document.createElement('div');
+    name.className = 'ssid';
+    name.textContent = msg("{ssid}", {ssid: net.ssid});
+    const signal = document.createElement('div');
+    signal.className = 'rssi';
+    signal.textContent = msg("{bars} {rssi} dBm", {bars: bars, rssi: net.rssi});
+    row.append(name, signal);
+    row.addEventListener('click', () => selectNetwork(net.ssid));
+    return row;
+  }
+
+  /* The lamp restarts about a second after it accepts the password, so its name is read before then. */
+  async function loadLampAddress() {
+    try {
+      const info = await (await fetch('/api/info')).json();
+      const suffix = (info.mac || '').replace(/:/g, '').slice(-4).toLowerCase();
+      if (suffix) {
+        document.getElementById('finish-address').textContent = msg("Then reconnect your phone to your home Wi-Fi and go to http://alurix-{suffix}.local. If that doesn't open, find the lamp's address in your router's device list.", {suffix: suffix});
+      }
+    } catch(e) { /* The sentence in the page still names the address pattern and the router list. */ }
+  }
+
+  async function startScan() {
+    showStep('step-scan');
+    document.getElementById('scan-loader').style.display = 'block';
+    document.getElementById('network-list-container').style.display = 'none';
+    document.getElementById('rescan-btn').style.display = 'none';
+
+    const list = document.getElementById('network-list-container');
+    list.textContent = '';
+    try {
+      const r = await fetch('/api/wifi/scan');
+      const data = await r.json();
+
+      if (data.networks && data.networks.length > 0) {
+        data.networks.forEach(net => list.append(networkRow(net)));
+      } else {
+        list.append(scanMessage("No networks found. Move the lamp closer to your router and try again."));
+      }
+    } catch(e) {
+      list.textContent = '';
+      list.append(scanMessage("Scan failed. Tap Rescan to retry."));
+    }
+
+    document.getElementById('scan-loader').style.display = 'none';
+    list.style.display = 'block';
+    document.getElementById('rescan-btn').style.display = 'block';
+  }
+
+  function selectNetwork(ssid) {
+    selectedSsid = ssid;
+    document.getElementById('selected-network-label').innerText = msg("{ssid}", {ssid: ssid});
+    document.getElementById('wifi-pass').value = "";
+    showStep('step-pass');
+    setTimeout(() => document.getElementById('wifi-pass').focus(), 150);
+  }
+
+  async function submitCredentials() {
+    const pass = document.getElementById('wifi-pass').value;
+    const btn  = document.getElementById('connect-btn');
+
+    btn.disabled  = true;
+    btn.innerText = "Saving…";
+
+    try {
+      const resp = await fetch('/api/wifi/connect', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ssid: selectedSsid, password: pass })
+      });
+
+      if (resp.ok) {
+        showStep('step-finish');
+      } else {
+        /* The body is the reason ("NVS writes failed" is a flash fault,
+         * not something a retry fixes) — show it (BUG-346). */
+        var reason = '';
+        try { reason = (await resp.text()).replace(/<[^>]*>/g, ' ').trim(); } catch(e) {}
+        showAlert(reason
+          ? msg("Setup failed ({status}): {reason}", {status: resp.status, reason: reason.slice(0, 160)})
+          : msg("Setup failed ({status}). Please try again.", {status: resp.status}));
+        btn.disabled  = false;
+        btn.innerText = "Connect Lamp";
+      }
+    } catch(e) {
+      /* The device reboots ~1s after accepting — a dropped socket right
+       * after submit usually means success. */
+      showStep('step-finish');
+    }
+  }
+
+  loadLampAddress();
+  startScan();
+</script>
+</body>
+</html>

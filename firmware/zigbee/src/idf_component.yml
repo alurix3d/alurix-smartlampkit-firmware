@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+dependencies:
+  espressif/led_strip: "~3.0"
+  espressif/esp-zigbee-lib: "~1.6"
+  espressif/esp-zboss-lib: "~1.6"

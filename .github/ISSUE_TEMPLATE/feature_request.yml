@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest a new feature or improvement for the firmware
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: Firmware
+      description: Which firmware does this suggestion apply to?
+      options:
+        - Setup Portal
+        - Local Wi-Fi Control
+        - ESPHome
+        - Zigbee
+        - All firmwares
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to accomplish?
+      description: Describe the use case or limitation you ran into.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed improvement
+      description: Describe what you would like the firmware to do.
+    validations:
+      required: true
